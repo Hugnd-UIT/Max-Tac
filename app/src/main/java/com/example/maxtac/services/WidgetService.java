@@ -64,11 +64,7 @@ public final class WidgetService extends AppWidgetProvider {
         int primary = ContextCompat.getColor(ctx, R.color.text_primary);
 
         RemoteViews views = new RemoteViews(ctx.getPackageName(), R.layout.activity_widget);
-        views.setInt(
-                R.id.widgetRoot,
-                "setBackgroundResource",
-                armed ? R.drawable.bg_widget_armed : R.drawable.bg_widget_idle
-        );
+        views.setInt(R.id.widgetRoot, "setBackgroundResource", R.drawable.bg_widget_idle);
         views.setImageViewResource(
                 R.id.widgetDot,
                 armed ? R.drawable.dot_armed : R.drawable.dot_idle
@@ -77,7 +73,7 @@ public final class WidgetService extends AppWidgetProvider {
                 R.id.widgetTitle,
                 ringing ? "PHÁT HIỆN MỐI ĐE DỌA" : (armed ? "ĐANG HOẠT ĐỘNG" : "KHÔNG HOẠT ĐỘNG")
         );
-        views.setTextColor(R.id.widgetTitle, armed ? white : primary);
+        views.setTextColor(R.id.widgetTitle, primary);
 
         views.setTextViewText(R.id.widgetToggleText, ringing ? "HỦY" : (armed ? "TẮT" : "BẬT"));
         views.setTextColor(R.id.widgetToggleText, armed ? dark : white);

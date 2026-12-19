@@ -52,6 +52,19 @@ public final class Vosk {
         );
     }
 
+    public static void release() {
+        synchronized (LOCK) {
+            Model current = cached;
+            cached = null;
+            if (current != null) {
+                try {
+                    current.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
     public static Recognizer recognizer(Model model, List<String> words, boolean strict)
             throws Exception {
         if (strict && words != null && !words.isEmpty()) {

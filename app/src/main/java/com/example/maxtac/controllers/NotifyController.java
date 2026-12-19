@@ -92,11 +92,10 @@ public final class NotifyController {
         return new NotificationCompat.Builder(ctx, CHANNEL_GUARDIAN)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle("Max Tac đang bảo vệ")
-                .setContentText("Mật mã: " + keyword + " - Bấm TẮT NGAY trước khi vào thi")
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openPi)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "TẮT NGAY", stopPi)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "TẮT MAX TAC", stopPi)
                 .build();
     }
 

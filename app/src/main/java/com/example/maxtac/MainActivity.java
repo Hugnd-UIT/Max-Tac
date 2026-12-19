@@ -322,6 +322,9 @@ public final class MainActivity extends AppCompatActivity {
             public void ready(Model model) {
                 runOnUiThread(() -> {
                     if (!testing) {
+                        if (!GuardianService.running()) {
+                            Vosk.release();
+                        }
                         return;
                     }
                     testResultText.setText("Hãy nói to: " + prefs.keyword());
@@ -343,6 +346,9 @@ public final class MainActivity extends AppCompatActivity {
         testing = false;
         if (tester != null) {
             tester.stop();
+        }
+        if (!GuardianService.running()) {
+            Vosk.release();
         }
         if (testBtn != null) {
             testBtn.setText("Test từ khóa");

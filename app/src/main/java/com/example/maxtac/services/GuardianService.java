@@ -162,6 +162,7 @@ public final class GuardianService extends Service {
         if (record != null) {
             record.stop();
         }
+        Vosk.release();
         releaseWake();
         WidgetService.refresh(this);
         String msg = stopReason != null ? stopReason : "Chạm nút để kích hoạt Max Tac";
@@ -192,6 +193,7 @@ public final class GuardianService extends Service {
             @Override
             public void ready(Model model) {
                 if (!active) {
+                    Vosk.release();
                     return;
                 }
                 record.start(
@@ -237,6 +239,7 @@ public final class GuardianService extends Service {
         if (record != null) {
             record.stop();
         }
+        Vosk.release();
         releaseWake();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         WidgetService.refresh(this);
