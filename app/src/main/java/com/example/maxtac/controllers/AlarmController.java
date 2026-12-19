@@ -25,6 +25,7 @@ public final class AlarmController {
     private final CameraManager camera;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
+    private static volatile AlarmController current;
     private volatile boolean running;
     private int savedVolume = -1;
     private String flashCam;
@@ -61,6 +62,18 @@ public final class AlarmController {
         this.flashCam = findFlashCamera();
     }
 
+    public static boolean isRinging() {
+        AlarmController inst = current;
+        return inst != null && inst.active();
+    }
+
+    public static void stopAll() {
+        AlarmController inst = current;
+        if (inst != null) {
+            inst.stop();
+        }
+    }
+
     public boolean active() {
         return running;
     }
@@ -73,6 +86,7 @@ public final class AlarmController {
         if (running) {
             return;
         }
+        current = this;
         running = true;
         onDone = doneCallback;
         boostVolume();
@@ -89,6 +103,9 @@ public final class AlarmController {
 
     public synchronized void stop() {
         running = false;
+        if (current == this) {
+            current = null;
+        }
         onDone = null;
         handler.removeCallbacks(autoStopTask);
         handler.removeCallbacks(flashTask);

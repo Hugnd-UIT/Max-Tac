@@ -49,9 +49,9 @@
             android:layout_centerHorizontal="true"
             android:background="@drawable/bg_countdown_ring"
             android:gravity="center"
-            android:text="4"
+            android:text="SOS"
             android:textColor="@color/text_primary"
-            android:textSize="66sp"
+            android:textSize="44sp"
             android:textStyle="bold" />
 
         <TextView

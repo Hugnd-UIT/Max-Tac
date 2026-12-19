@@ -1,18 +1,13 @@
 package com.example.maxtac;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.CountDownTimer;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.os.VibratorManager;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.ImageView;
-import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
@@ -27,33 +22,37 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
+import com.example.maxtac.services.GuardianService;
+import com.example.maxtac.services.WidgetService;
 import com.example.maxtac.utils.Prefs;
 import com.google.android.material.button.MaterialButton;
 
 public final class AlarmActivity extends AppCompatActivity {
 
     public static final String EXTRA_WORD = "word";
+    public static final String ACTION_STOP_ALARM = "com.example.maxtac.ACTION_STOP_ALARM";
 
-    private RelativeLayout root;
-    private ImageView badge;
-    private TextView heading;
-    private TextView countView;
     private TextView infoView;
-    private MaterialButton actionBtn;
-    private WindowInsetsControllerCompat barsCtrl;
-
     private Prefs prefs;
     private AlarmController alarm;
     private NotifyController notify;
-    private Vibrator vibrator;
-    private CountDownTimer timer;
-    private boolean triggered;
+    private boolean receiverRegistered;
+
+    private final BroadcastReceiver stopReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            if (intent != null && ACTION_STOP_ALARM.equals(intent.getAction())) {
+                stopAndClose(false);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         EdgeToEdge.enable(this);
-        barsCtrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        WindowInsetsControllerCompat barsCtrl =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         barsCtrl.setAppearanceLightStatusBars(true);
         barsCtrl.setAppearanceLightNavigationBars(true);
         prepareWindow();
@@ -65,29 +64,26 @@ public final class AlarmActivity extends AppCompatActivity {
             return insets;
         });
 
-        root = findViewById(R.id.alarmRoot);
-        badge = findViewById(R.id.alarmBadge);
-        heading = findViewById(R.id.alarmHeading);
-        countView = findViewById(R.id.alarmCount);
         infoView = findViewById(R.id.alarmInfo);
-        actionBtn = findViewById(R.id.alarmActionBtn);
+        MaterialButton actionBtn = findViewById(R.id.alarmActionBtn);
 
         prefs = new Prefs(this);
         alarm = new AlarmController(this);
         notify = new NotifyController(this);
-        vibrator = resolveVibrator();
 
-        actionBtn.setOnClickListener(v -> cancelAndExit());
+        actionBtn.setOnClickListener(v -> stopAndClose(true));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (!triggered) {
-                    cancelAndExit();
-                }
+                stopAndClose(true);
             }
         });
 
-        startGrace();
+        IntentFilter filter = new IntentFilter(ACTION_STOP_ALARM);
+        ContextCompat.registerReceiver(this, stopReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        receiverRegistered = true;
+
+        fireAlarm();
     }
 
     @Override
@@ -98,59 +94,22 @@ public final class AlarmActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        stopGrace();
+        if (receiverRegistered) {
+            unregisterReceiver(stopReceiver);
+            receiverRegistered = false;
+        }
         alarm.stop();
         notify.clearAlarm();
+        WidgetService.refresh(this);
         super.onDestroy();
     }
 
-    private void startGrace() {
-        triggered = false;
-        pulseVibrate();
-
-        long totalMs = Prefs.GRACE * 1000L;
-        countView.setText(String.valueOf(Prefs.GRACE));
-
-        timer = new CountDownTimer(totalMs, 250L) {
-            @Override
-            public void onTick(long leftMs) {
-                int sec = (int) Math.ceil(leftMs / 1000.0);
-                countView.setText(String.valueOf(Math.max(1, sec)));
-            }
-
-            @Override
-            public void onFinish() {
-                fireAlarm();
-            }
-        };
-        timer.start();
-    }
-
     private void fireAlarm() {
-        triggered = true;
-        stopVibrate();
-
-        int white = ContextCompat.getColor(this, R.color.white);
-        int dark = ContextCompat.getColor(this, R.color.brand_dark);
-
-        barsCtrl.setAppearanceLightStatusBars(false);
-        barsCtrl.setAppearanceLightNavigationBars(false);
-        root.setBackgroundColor(dark);
-        badge.setImageTintList(ColorStateList.valueOf(white));
-        heading.setText("ĐANG BÁO ĐỘNG");
-        heading.setTextColor(white);
-        countView.setText("SOS");
-        countView.setTextSize(42f);
-
-        actionBtn.setText("DỪNG");
-        actionBtn.setTextColor(dark);
-        actionBtn.setBackgroundTintList(ColorStateList.valueOf(white));
-
-        alarm.start(() -> runOnUiThread(this::cancelAndExit));
+        alarm.start(() -> runOnUiThread(() -> stopAndClose(true)));
+        WidgetService.refresh(this);
 
         if (prefs.sms() && !prefs.phone().isEmpty()) {
             infoView.setVisibility(View.VISIBLE);
-            infoView.setTextColor(0xFFCBD5E1);
             infoView.setText("Đang gửi vị trí cho người thân...");
             notify.sms(prefs.phone(), (ok, detail) ->
                     runOnUiThread(() -> infoView.setText(detail))
@@ -160,19 +119,14 @@ public final class AlarmActivity extends AppCompatActivity {
         }
     }
 
-    private void cancelAndExit() {
-        stopGrace();
+    private void stopAndClose(boolean stopGuardian) {
         alarm.stop();
         notify.clearAlarm();
-        finish();
-    }
-
-    private void stopGrace() {
-        if (timer != null) {
-            timer.cancel();
-            timer = null;
+        if (stopGuardian) {
+            GuardianService.stop(this);
         }
-        stopVibrate();
+        WidgetService.refresh(this);
+        finish();
     }
 
     private void prepareWindow() {
@@ -186,31 +140,5 @@ public final class AlarmActivity extends AppCompatActivity {
             );
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    }
-
-    private Vibrator resolveVibrator() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-            return vm != null ? vm.getDefaultVibrator() : null;
-        }
-        return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-    }
-
-    private void pulseVibrate() {
-        if (vibrator == null || !vibrator.hasVibrator()) {
-            return;
-        }
-        long[] pattern = new long[]{0, 320, 180, 320, 180};
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
-        } else {
-            vibrator.vibrate(pattern, 0);
-        }
-    }
-
-    private void stopVibrate() {
-        if (vibrator != null) {
-            vibrator.cancel();
-        }
     }
 }

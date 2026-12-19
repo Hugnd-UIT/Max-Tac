@@ -14,6 +14,7 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 import com.example.maxtac.AlarmActivity;
+import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
 import com.example.maxtac.controllers.RecordController;
 import com.example.maxtac.utils.Keyword;
@@ -58,6 +59,10 @@ public final class GuardianService extends Service {
         Prefs p = new Prefs(ctx);
         p.armed(false);
         active = false;
+        AlarmController.stopAll();
+        Intent closeAlarm = new Intent(AlarmActivity.ACTION_STOP_ALARM);
+        closeAlarm.setPackage(ctx.getPackageName());
+        ctx.sendBroadcast(closeAlarm);
         ctx.stopService(new Intent(ctx, GuardianService.class));
         WidgetService.refresh(ctx);
     }

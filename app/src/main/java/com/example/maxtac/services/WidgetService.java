@@ -10,9 +10,12 @@ import android.widget.RemoteViews;
 
 import androidx.core.content.ContextCompat;
 
+import com.example.maxtac.AlarmActivity;
 import com.example.maxtac.MainActivity;
 import com.example.maxtac.R;
 import com.example.maxtac.WidgetActivity;
+import com.example.maxtac.controllers.AlarmController;
+import com.example.maxtac.controllers.NotifyController;
 
 public final class WidgetService extends AppWidgetProvider {
 
@@ -29,6 +32,11 @@ public final class WidgetService extends AppWidgetProvider {
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
         if (intent != null && ACTION_WIDGET_STOP.equals(intent.getAction())) {
+            AlarmController.stopAll();
+            new NotifyController(ctx).clearAlarm();
+            Intent closeAlarm = new Intent(AlarmActivity.ACTION_STOP_ALARM);
+            closeAlarm.setPackage(ctx.getPackageName());
+            ctx.sendBroadcast(closeAlarm);
             GuardianService.stop(ctx);
             refresh(ctx);
         }
@@ -49,7 +57,8 @@ public final class WidgetService extends AppWidgetProvider {
     }
 
     private static void render(Context ctx, AppWidgetManager mgr, int widgetId) {
-        boolean armed = GuardianService.running();
+        boolean ringing = AlarmController.isRinging();
+        boolean armed = GuardianService.running() || ringing;
         int white = ContextCompat.getColor(ctx, R.color.white);
         int dark = ContextCompat.getColor(ctx, R.color.brand_dark);
         int primary = ContextCompat.getColor(ctx, R.color.text_primary);
@@ -64,10 +73,13 @@ public final class WidgetService extends AppWidgetProvider {
                 R.id.widgetDot,
                 armed ? R.drawable.dot_armed : R.drawable.dot_idle
         );
-        views.setTextViewText(R.id.widgetTitle, armed ? "ĐANG HOẠT ĐỘNG" : "KHÔNG HOẠT ĐỘNG");
+        views.setTextViewText(
+                R.id.widgetTitle,
+                ringing ? "PHÁT HIỆN MỐI ĐE DỌA" : (armed ? "ĐANG HOẠT ĐỘNG" : "KHÔNG HOẠT ĐỘNG")
+        );
         views.setTextColor(R.id.widgetTitle, armed ? white : primary);
 
-        views.setTextViewText(R.id.widgetToggleText, armed ? "TẮT" : "BẬT");
+        views.setTextViewText(R.id.widgetToggleText, ringing ? "HỦY" : (armed ? "TẮT" : "BẬT"));
         views.setTextColor(R.id.widgetToggleText, armed ? dark : white);
         views.setInt(R.id.widgetToggleIcon, "setColorFilter", armed ? dark : white);
         views.setInt(

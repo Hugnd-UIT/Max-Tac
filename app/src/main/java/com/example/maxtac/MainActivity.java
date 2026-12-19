@@ -15,6 +15,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.RelativeLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -52,6 +53,8 @@ public final class MainActivity extends AppCompatActivity {
     private Prefs prefs;
     private RecordController tester;
 
+    private RelativeLayout statusPill;
+    private ImageView statusDot;
     private TextView statusBadgeText;
 
     private RelativeLayout toggleBtn;
@@ -66,6 +69,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private SwitchMaterial smsSwitch;
     private EditText phoneInput;
+    private ScrollView mainScroll;
 
     private boolean testing;
     private boolean pendingArm;
@@ -116,7 +120,9 @@ public final class MainActivity extends AppCompatActivity {
         barsController.setAppearanceLightNavigationBars(true);
         setContentView(R.layout.activity_main);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()
+            );
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
@@ -163,6 +169,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void bindViews() {
+        mainScroll = findViewById(R.id.main);
         statusPill = findViewById(R.id.statusPill);
         statusDot = findViewById(R.id.statusDot);
         statusBadgeText = findViewById(R.id.statusBadgeText);
@@ -204,6 +211,13 @@ public final class MainActivity extends AppCompatActivity {
                     phone.isEmpty() ? "Đã xóa SĐT SOS" : "Đã lưu SĐT SOS: " + phone,
                     Toast.LENGTH_SHORT
             ).show();
+        });
+
+        phoneInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus && mainScroll != null && mainScroll.getChildCount() > 0) {
+                mainScroll.postDelayed(() ->
+                        mainScroll.smoothScrollTo(0, mainScroll.getChildAt(0).getHeight()), 240L);
+            }
         });
     }
 

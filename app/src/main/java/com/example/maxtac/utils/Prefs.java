@@ -16,7 +16,6 @@ public final class Prefs {
     public static final float DEFAULT_DB = -18.0f;
     public static final float MIN_DB = -40.0f;
     public static final float MAX_DB = -4.0f;
-    public static final int GRACE = 4;
 
     private final SharedPreferences store;
 
