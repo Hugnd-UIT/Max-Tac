@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Max Tac</string>
+    <string name="widget_description">Bật/Tắt bảo vệ Max Tac nhanh ngoài màn hình chính</string>
+    <string name="default_keyword">cứu tôi</string>
+    <string name="notif_channel_guardian">Bảo vệ nền Max Tac</string>
+    <string name="notif_channel_alarm">Báo động khẩn cấp Max Tac</string>
+</resources>
