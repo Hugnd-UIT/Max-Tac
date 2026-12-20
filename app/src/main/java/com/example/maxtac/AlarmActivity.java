@@ -24,9 +24,15 @@ import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
 import com.example.maxtac.services.GuardianService;
 import com.example.maxtac.services.WidgetService;
+import com.example.maxtac.utils.Lang;
 import com.google.android.material.button.MaterialButton;
 
 public final class AlarmActivity extends AppCompatActivity {
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
 
     public static final String WORD = "word";
     public static final String STOP = "com.example.maxtac.ACTION_STOP_ALARM";

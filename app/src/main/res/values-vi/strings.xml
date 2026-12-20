@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">Max Tac</string>
+    <string name="widget_description">Bật/Tắt bảo vệ Max Tac nhanh ngoài màn hình chính</string>
+    <string name="default_keyword">cứu tôi</string>
+    <string name="notif_channel_guardian">Bảo vệ nền Max Tac</string>
+    <string name="notif_channel_alarm">Báo động khẩn cấp Max Tac</string>
+
+    <string name="splash_title">MAX TAC</string>
+    <string name="splash_sub">An toàn là trên hết</string>
+    <string name="splash_footer">Đồng hành cùng bạn trên mọi nẻo đường</string>
+
+    <string name="greeting_title">Chào bạn!</string>
+    <string name="greeting_sub">Chúc bạn ngày mới tốt lành</string>
+    <string name="status_idle">KHÔNG HOẠT ĐỘNG</string>
+    <string name="status_armed">ĐANG HOẠT ĐỘNG</string>
+    <string name="btn_arm">BẬT MAX TAC</string>
+    <string name="btn_disarm">TẮT MAX TAC</string>
+    <string name="hero_idle">Chạm nút để kích hoạt Max Tac</string>
+    <string name="hero_armed">Đang canh mật mã: %1$s</string>
+
+    <string name="key_title">Từ khóa</string>
+    <string name="key_desc">Từ khóa giúp kích hoạt hệ thống</string>
+    <string name="key_hint">Ví dụ: cứu tôi</string>
+    <string name="btn_save_key">Lưu từ khóa</string>
+    <string name="btn_test_key">Test từ khóa</string>
+    <string name="btn_stop_test">Dừng test</string>
+    <string name="test_hint">Bấm Test nói thử để kiểm tra máy nhận diện đúng mật mã</string>
+    <string name="test_loading">Đang tải AI để nghe thử...</string>
+    <string name="test_speak">Hãy nói to: %1$s</string>
+    <string name="test_heard">Nghe được: %1$s</string>
+    <string name="test_matched">Nhận đúng từ khóa: %1$s</string>
+    <string name="test_load_error">Lỗi tải AI: %1$s</string>
+    <string name="toast_default_key">Đang dùng mặc định: %1$s</string>
+    <string name="toast_saved_key">Đã lưu từ khóa: %1$s</string>
+
+    <string name="sms_title">Gửi thông báo cho người thân</string>
+    <string name="sms_desc">Báo cáo vị trí cho người thân</string>
+    <string name="phone_hint">Ví dụ: 0987654321</string>
+    <string name="btn_save_phone">Lưu SĐT</string>
+    <string name="toast_phone_cleared">Đã xóa SĐT SOS</string>
+    <string name="toast_phone_saved">Đã lưu SĐT SOS: %1$s</string>
+
+    <string name="toast_need_mic">Cần quyền Micro để bật Max Tac</string>
+    <string name="mic_dialog_title">Cần quyền Micro</string>
+    <string name="mic_dialog_msg">Bạn đã tắt quyền Micro trước đó. Hãy vào Cài đặt -> Quyền -> Micro để bật lại rồi mới kích hoạt được Max Tac.</string>
+    <string name="btn_open_settings">Mở Cài đặt</string>
+    <string name="btn_close">Đóng</string>
+
+    <string name="menu_title">Cài đặt</string>
+    <string name="menu_lang">Ngôn ngữ</string>
+    <string name="lang_en">English</string>
+    <string name="lang_vi">Tiếng Việt</string>
+    <string name="lang_dialog_title">Chọn ngôn ngữ</string>
+
+    <string name="alarm_heading">PHÁT HIỆN MỐI ĐE DỌA</string>
+    <string name="alarm_sos">SOS</string>
+    <string name="alarm_cancel">HỦY</string>
+    <string name="alarm_sending">Đang gửi vị trí cho người thân...</string>
+
+    <string name="widget_threat">PHÁT HIỆN MỐI ĐE DỌA</string>
+    <string name="widget_active">ĐANG HOẠT ĐỘNG</string>
+    <string name="widget_inactive">KHÔNG HOẠT ĐỘNG</string>
+    <string name="widget_cancel">HỦY</string>
+    <string name="widget_off">TẮT</string>
+    <string name="widget_on">BẬT</string>
+    <string name="widget_need_mic">Vui lòng cấp quyền Micro để bật Max Tac</string>
+
+    <string name="notif_guard_title">Max Tac đang bảo vệ</string>
+    <string name="notif_guard_stop">TẮT MAX TAC</string>
+    <string name="notif_alarm_title">KHẨN CẤP: Phát hiện "%1$s"</string>
+    <string name="notif_alarm_text">Đang hú còi báo động — chạm HỦY BÁO ĐỘNG để tắt</string>
+    <string name="notif_alarm_cancel">HỦY BÁO ĐỘNG</string>
+
+    <string name="svc_need_mic">Thiếu quyền Micro</string>
+    <string name="svc_loading_ai">Đang tải mô hình AI...</string>
+    <string name="svc_protecting">Đang bảo vệ</string>
+
+    <string name="rec_need_mic">Thiếu quyền Micro (RECORD_AUDIO)</string>
+    <string name="rec_open_fail">Không mở được Micro</string>
+    <string name="rec_error">Lỗi nhận diện: %1$s</string>
+
+    <string name="sms_no_phone">Chưa cài số điện thoại SOS</string>
+    <string name="sms_no_perm">Thiếu quyền gửi SMS</string>
+    <string name="sms_unsupported">Thiết bị không hỗ trợ SMS</string>
+    <string name="sms_body_loc">KHẨN CẤP! Max-Tac phát hiện tín hiệu cầu cứu! Vị trí: https://maps.google.com/?q=%1$.6f,%2$.6f</string>
+    <string name="sms_body_plain">KHẨN CẤP! Max-Tac phát hiện tín hiệu cầu cứu!</string>
+    <string name="sms_sent">Đã gửi SMS SOS tới %1$d số%2$s</string>
+    <string name="sms_with_gps"> (kèm GPS)</string>
+    <string name="sms_no_gps"> (chưa có GPS)</string>
+    <string name="sms_failed">Gửi SMS thất bại: %1$s</string>
+</resources>

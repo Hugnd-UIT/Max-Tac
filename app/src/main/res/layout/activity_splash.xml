@@ -39,7 +39,7 @@
             android:layout_centerHorizontal="true"
             android:layout_marginTop="24dp"
             android:letterSpacing="0.14"
-            android:text="MAX TAC"
+            android:text="@string/splash_title"
             android:textColor="@color/text_primary"
             android:textSize="24sp"
             android:textStyle="bold" />
@@ -52,7 +52,7 @@
             android:layout_centerHorizontal="true"
             android:layout_marginTop="6dp"
             android:gravity="center"
-            android:text="An toàn là trên hết"
+            android:text="@string/splash_sub"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
     </RelativeLayout>
@@ -64,7 +64,7 @@
         android:layout_centerHorizontal="true"
         android:layout_marginBottom="20dp"
         android:gravity="center"
-        android:text="Đồng hành cùng bạn trên mọi nẻo đường"
+        android:text="@string/splash_footer"
         android:textColor="@color/text_muted"
         android:textSize="12sp" />
 

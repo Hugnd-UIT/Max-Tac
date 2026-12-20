@@ -11,7 +11,10 @@ public final class Prefs {
     private static final String THRESHOLD = "threshold";
     private static final String PHONE = "phone";
     private static final String SMS = "sms";
+    private static final String LANG = "lang";
 
+    public static final String EN = "en";
+    public static final String VI = "vi";
     public static final String FALLBACK = "cứu tôi";
     public static final float FLOOR = -32.0f;
     public static final float MIN = -40.0f;
@@ -20,8 +23,9 @@ public final class Prefs {
     private final SharedPreferences store;
 
     public Prefs(Context ctx) {
-        this.store = ctx.getApplicationContext()
-                .getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        Context app = ctx.getApplicationContext();
+        Context base = app != null ? app : ctx;
+        this.store = base.getSharedPreferences(STORE, Context.MODE_PRIVATE);
     }
 
     public boolean armed() {
@@ -75,5 +79,14 @@ public final class Prefs {
 
     public void sms(boolean on) {
         store.edit().putBoolean(SMS, on).apply();
+    }
+
+    public String lang() {
+        String val = store.getString(LANG, EN);
+        return VI.equals(val) ? VI : EN;
+    }
+
+    public void lang(String code) {
+        store.edit().putString(LANG, VI.equals(code) ? VI : EN).apply();
     }
 }

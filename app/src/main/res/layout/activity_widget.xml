@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="5dp"
             android:maxLines="1"
-            android:text="BẬT"
+            android:text="@string/widget_on"
             android:textColor="@color/white"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -84,7 +84,7 @@
                 android:autoSizeTextType="uniform"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="KHÔNG HOẠT ĐỘNG"
+                android:text="@string/widget_inactive"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold"

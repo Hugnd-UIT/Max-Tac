@@ -14,10 +14,12 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 import com.example.maxtac.AlarmActivity;
+import com.example.maxtac.R;
 import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
 import com.example.maxtac.controllers.RecordController;
 import com.example.maxtac.utils.Keyword;
+import com.example.maxtac.utils.Lang;
 import com.example.maxtac.utils.Prefs;
 import com.example.maxtac.utils.Sherpa;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
@@ -124,7 +126,7 @@ public final class GuardianService extends Service {
             prefs.armed(false);
             active = false;
             WidgetService.refresh(this);
-            emit(false, "Thiếu quyền Micro");
+            emit(false, Lang.text(this, R.string.svc_need_mic));
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -135,7 +137,7 @@ public final class GuardianService extends Service {
             prefs.armed(false);
             active = false;
             WidgetService.refresh(this);
-            emit(false, "Thiếu quyền Micro");
+            emit(false, Lang.text(this, R.string.svc_need_mic));
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -145,7 +147,7 @@ public final class GuardianService extends Service {
             prefs.armed(true);
             acquire();
             WidgetService.refresh(this);
-            emit(true, "Đang tải mô hình AI...");
+            emit(true, Lang.text(this, R.string.svc_loading_ai));
             boot();
         } else {
             apply();
@@ -167,7 +169,7 @@ public final class GuardianService extends Service {
         Sherpa.release();
         release();
         WidgetService.refresh(this);
-        String msg = reason != null ? reason : "Chạm nút để kích hoạt Max Tac";
+        String msg = reason != null ? reason : Lang.text(this, R.string.hero_idle);
         reason = null;
         emit(false, msg);
         super.onDestroy();
@@ -204,12 +206,12 @@ public final class GuardianService extends Service {
                         prefs.threshold(),
                         false
                 );
-                emit(true, "Đang bảo vệ");
+                emit(true, Lang.text(GuardianService.this, R.string.svc_protecting));
             }
 
             @Override
             public void fail(Exception err) {
-                shutdown("Lỗi tải AI: " + err.getMessage());
+                shutdown(Lang.text(GuardianService.this, R.string.test_load_error, err.getMessage()));
             }
         });
     }
@@ -221,7 +223,7 @@ public final class GuardianService extends Service {
         }
         foreground();
         WidgetService.refresh(this);
-        emit(true, "Đang bảo vệ");
+        emit(true, Lang.text(this, R.string.svc_protecting));
     }
 
     private void trigger(String word) {
@@ -236,7 +238,7 @@ public final class GuardianService extends Service {
             WidgetService.refresh(this);
         });
         if (prefs.sms() && !prefs.phone().isEmpty()) {
-            note = "Đang gửi vị trí cho người thân...";
+            note = Lang.text(this, R.string.alarm_sending);
             emit(note);
             notify.sms(prefs.phone(), (ok, detail) -> {
                 note = detail;
@@ -275,7 +277,7 @@ public final class GuardianService extends Service {
         release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         WidgetService.refresh(this);
-        emit(false, msg != null ? msg : "Chạm nút để kích hoạt Max Tac");
+        emit(false, msg != null ? msg : Lang.text(this, R.string.hero_idle));
         stopSelf();
     }
 

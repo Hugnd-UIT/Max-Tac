@@ -1,7 +1,91 @@
 <resources>
     <string name="app_name">Max Tac</string>
-    <string name="widget_description">Bật/Tắt bảo vệ Max Tac nhanh ngoài màn hình chính</string>
+    <string name="widget_description">Quickly toggle Max Tac protection on home screen</string>
     <string name="default_keyword">cứu tôi</string>
-    <string name="notif_channel_guardian">Bảo vệ nền Max Tac</string>
-    <string name="notif_channel_alarm">Báo động khẩn cấp Max Tac</string>
+    <string name="notif_channel_guardian">Max Tac background protection</string>
+    <string name="notif_channel_alarm">Max Tac emergency alarm</string>
+
+    <string name="splash_title">MAX TAC</string>
+    <string name="splash_sub">Safety comes first</string>
+    <string name="splash_footer">Always with you on every journey</string>
+
+    <string name="greeting_title">Hello!</string>
+    <string name="greeting_sub">Have a wonderful day</string>
+    <string name="status_idle">INACTIVE</string>
+    <string name="status_armed">ACTIVE</string>
+    <string name="btn_arm">ENABLE MAX TAC</string>
+    <string name="btn_disarm">DISABLE MAX TAC</string>
+    <string name="hero_idle">Tap button to activate Max Tac</string>
+    <string name="hero_armed">Listening for keyword: %1$s</string>
+
+    <string name="key_title">Keyword</string>
+    <string name="key_desc">Keyword that activates the alarm</string>
+    <string name="key_hint">e.g. help me</string>
+    <string name="btn_save_key">Save keyword</string>
+    <string name="btn_test_key">Test keyword</string>
+    <string name="btn_stop_test">Stop test</string>
+    <string name="test_hint">Tap Test keyword to verify recognition</string>
+    <string name="test_loading">Loading AI to listen...</string>
+    <string name="test_speak">Speak loudly: %1$s</string>
+    <string name="test_heard">Heard: %1$s</string>
+    <string name="test_matched">Matched keyword: %1$s</string>
+    <string name="test_load_error">AI load error: %1$s</string>
+    <string name="toast_default_key">Using default: %1$s</string>
+    <string name="toast_saved_key">Saved keyword: %1$s</string>
+
+    <string name="sms_title">Notify family</string>
+    <string name="sms_desc">Report location to family</string>
+    <string name="phone_hint">e.g. 0987654321</string>
+    <string name="btn_save_phone">Save phone</string>
+    <string name="toast_phone_cleared">Cleared SOS phone number</string>
+    <string name="toast_phone_saved">Saved SOS phone: %1$s</string>
+
+    <string name="toast_need_mic">Microphone permission required for Max Tac</string>
+    <string name="mic_dialog_title">Microphone required</string>
+    <string name="mic_dialog_msg">Microphone permission was denied earlier. Go to Settings -> Permissions -> Microphone to enable it before activating Max Tac.</string>
+    <string name="btn_open_settings">Open Settings</string>
+    <string name="btn_close">Close</string>
+
+    <string name="menu_title">Settings</string>
+    <string name="menu_lang">Language</string>
+    <string name="lang_en">English</string>
+    <string name="lang_vi">Tiếng Việt</string>
+    <string name="lang_dialog_title">Choose language</string>
+
+    <string name="alarm_heading">THREAT DETECTED</string>
+    <string name="alarm_sos">SOS</string>
+    <string name="alarm_cancel">CANCEL</string>
+    <string name="alarm_sending">Sending location to family...</string>
+
+    <string name="widget_threat">THREAT DETECTED</string>
+    <string name="widget_active">ACTIVE</string>
+    <string name="widget_inactive">INACTIVE</string>
+    <string name="widget_cancel">CANCEL</string>
+    <string name="widget_off">OFF</string>
+    <string name="widget_on">ON</string>
+    <string name="widget_need_mic">Please grant Microphone permission to enable Max Tac</string>
+
+    <string name="notif_guard_title">Max Tac is protecting</string>
+    <string name="notif_guard_stop">DISABLE MAX TAC</string>
+    <string name="notif_alarm_title">EMERGENCY: Detected "%1$s"</string>
+    <string name="notif_alarm_text">Alarm sounding — tap CANCEL ALARM to stop</string>
+    <string name="notif_alarm_cancel">CANCEL ALARM</string>
+
+    <string name="svc_need_mic">Missing Microphone permission</string>
+    <string name="svc_loading_ai">Loading AI model...</string>
+    <string name="svc_protecting">Protecting</string>
+
+    <string name="rec_need_mic">Missing Microphone permission (RECORD_AUDIO)</string>
+    <string name="rec_open_fail">Cannot open Microphone</string>
+    <string name="rec_error">Recognition error: %1$s</string>
+
+    <string name="sms_no_phone">No SOS phone number set</string>
+    <string name="sms_no_perm">Missing SMS permission</string>
+    <string name="sms_unsupported">Device does not support SMS</string>
+    <string name="sms_body_loc">EMERGENCY! Max-Tac detected help signal! Location: https://maps.google.com/?q=%1$.6f,%2$.6f</string>
+    <string name="sms_body_plain">EMERGENCY! Max-Tac detected help signal!</string>
+    <string name="sms_sent">Sent SOS SMS to %1$d number(s)%2$s</string>
+    <string name="sms_with_gps"> (with GPS)</string>
+    <string name="sms_no_gps"> (no GPS)</string>
+    <string name="sms_failed">Failed to send SMS: %1$s</string>
 </resources>

@@ -1,9 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/surface_card" />
-    <stroke
-        android:width="1dp"
-        android:color="@color/stroke_light" />
-    <corners android:radius="20dp" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lớp bóng ngoài mềm bao quanh cả 4 viền -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#070F172A" />
+            <corners android:radius="23dp" />
+        </shape>
+    </item>
+
+    <!-- Lớp bóng giữa tạo độ nổi 3D quanh viền -->
+    <item
+        android:bottom="1.5dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#0D0F172A" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+
+    <!-- Lớp bóng sát viền card -->
+    <item
+        android:bottom="2.5dp"
+        android:left="1.5dp"
+        android:right="1.5dp"
+        android:top="1.5dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#140F172A" />
+            <corners android:radius="21dp" />
+        </shape>
+    </item>
+
+    <!-- Mặt card chính màu trắng + viền mảnh -->
+    <item
+        android:bottom="3.5dp"
+        android:left="2dp"
+        android:right="2dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/surface_card" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/stroke_light" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</layer-list>

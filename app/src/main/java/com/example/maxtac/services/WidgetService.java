@@ -16,6 +16,7 @@ import com.example.maxtac.R;
 import com.example.maxtac.WidgetActivity;
 import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
+import com.example.maxtac.utils.Lang;
 
 public final class WidgetService extends AppWidgetProvider {
 
@@ -83,11 +84,14 @@ public final class WidgetService extends AppWidgetProvider {
         );
         views.setTextViewText(
                 R.id.widgetTitle,
-                ringing ? "PHÁT HIỆN MỐI ĐE DỌA" : (armed ? "ĐANG HOẠT ĐỘNG" : "KHÔNG HOẠT ĐỘNG")
+                Lang.text(ctx, ringing ? R.string.widget_threat : (armed ? R.string.widget_active : R.string.widget_inactive))
         );
         views.setTextColor(R.id.widgetTitle, primary);
 
-        views.setTextViewText(R.id.widgetToggleText, ringing ? "HỦY" : (armed ? "TẮT" : "BẬT"));
+        views.setTextViewText(
+                R.id.widgetToggleText,
+                Lang.text(ctx, ringing ? R.string.widget_cancel : (armed ? R.string.widget_off : R.string.widget_on))
+        );
         views.setTextColor(R.id.widgetToggleText, armed ? dark : white);
         views.setInt(R.id.widgetToggleIcon, "setColorFilter", armed ? dark : white);
         views.setInt(

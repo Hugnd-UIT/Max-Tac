@@ -1,12 +1,17 @@
 package com.example.maxtac;
 
 import android.Manifest;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +25,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
@@ -27,15 +33,18 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.view.GravityCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 
 import com.example.maxtac.controllers.RecordController;
 import com.example.maxtac.services.GuardianService;
 import com.example.maxtac.services.WidgetService;
 import com.example.maxtac.utils.Keyword;
+import com.example.maxtac.utils.Lang;
 import com.example.maxtac.utils.Prefs;
 import com.example.maxtac.utils.Sherpa;
 import com.google.android.material.button.MaterialButton;
@@ -57,6 +66,8 @@ public final class MainActivity extends AppCompatActivity {
     private TextView badge;
 
     private RelativeLayout toggle;
+    private View glow;
+    private ObjectAnimator pulse;
     private TextView label;
     private TextView hero;
 
@@ -70,9 +81,18 @@ public final class MainActivity extends AppCompatActivity {
     private EditText inputPhone;
     private ScrollView scroll;
 
+    private DrawerLayout drawer;
+    private TextView langValue;
+    private TextView langBadge;
+
     private boolean testing;
     private boolean pending;
     private long asked;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
 
     private final ActivityResultLauncher<String[]> launcher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), res -> {
@@ -89,7 +109,7 @@ public final class MainActivity extends AppCompatActivity {
                         dialog();
                     } else {
                         pending = false;
-                        Toast.makeText(this, "Cần quyền Micro để bật Max Tac", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, R.string.toast_need_mic, Toast.LENGTH_SHORT).show();
                     }
                 }
             });
@@ -123,6 +143,12 @@ public final class MainActivity extends AppCompatActivity {
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()
             );
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.drawerPanel), (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+            v.setPadding(pad, bars.top + pad, bars.right + pad, bars.bottom + pad);
             return insets;
         });
 
@@ -167,13 +193,27 @@ public final class MainActivity extends AppCompatActivity {
         super.onStop();
     }
 
+    @Override
+    protected void onDestroy() {
+        if (pulse != null) {
+            pulse.cancel();
+            pulse = null;
+        }
+        super.onDestroy();
+    }
+
     private void views() {
+        drawer = findViewById(R.id.drawer);
+        langValue = findViewById(R.id.langValue);
+        langBadge = findViewById(R.id.langBadge);
+
         scroll = findViewById(R.id.main);
         pill = findViewById(R.id.statusPill);
         dot = findViewById(R.id.statusDot);
         badge = findViewById(R.id.statusBadgeText);
 
         toggle = findViewById(R.id.toggleBtn);
+        glow = findViewById(R.id.heroGlow);
         label = findViewById(R.id.toggleLabel);
         hero = findViewById(R.id.heroStatus);
 
@@ -188,6 +228,21 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void events() {
+        findViewById(R.id.menuBtn).setOnClickListener(v -> drawer.openDrawer(GravityCompat.END));
+        findViewById(R.id.closeMenuBtn).setOnClickListener(v -> drawer.closeDrawer(GravityCompat.END));
+        findViewById(R.id.langBtn).setOnClickListener(v -> choose());
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (drawer != null && drawer.isDrawerOpen(GravityCompat.END)) {
+                    drawer.closeDrawer(GravityCompat.END);
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
+
         toggle.setOnClickListener(v -> arm());
 
         findViewById(R.id.saveKeyBtn).setOnClickListener(v -> save());
@@ -207,7 +262,9 @@ public final class MainActivity extends AppCompatActivity {
             }
             Toast.makeText(
                     this,
-                    phone.isEmpty() ? "Đã xóa SĐT SOS" : "Đã lưu SĐT SOS: " + phone,
+                    phone.isEmpty()
+                            ? getString(R.string.toast_phone_cleared)
+                            : getString(R.string.toast_phone_saved, phone),
                     Toast.LENGTH_SHORT
             ).show();
         });
@@ -221,6 +278,9 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void load() {
+        boolean vi = Prefs.VI.equals(prefs.lang());
+        langValue.setText(vi ? R.string.lang_vi : R.string.lang_en);
+        langBadge.setText(vi ? "VI" : "EN");
         inputKey.setText(prefs.raw());
         inputPhone.setText(prefs.phone());
         sms.setChecked(prefs.sms());
@@ -240,7 +300,7 @@ public final class MainActivity extends AppCompatActivity {
                     icon.setImageTintList(
                             ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, R.color.accent_blue))
                     );
-                    result.setText("Nghe được: " + text);
+                    result.setText(getString(R.string.test_heard, text));
                     result.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.text_primary));
                 });
             }
@@ -252,7 +312,7 @@ public final class MainActivity extends AppCompatActivity {
                     icon.setImageTintList(
                             ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, R.color.armed_green_dark))
                     );
-                    result.setText("Nhận đúng từ khóa: " + word);
+                    result.setText(getString(R.string.test_matched, word));
                     result.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.armed_green_dark));
                 });
             }
@@ -287,9 +347,9 @@ public final class MainActivity extends AppCompatActivity {
         GuardianService.reload(this);
         WidgetService.refresh(this);
         if (raw.isEmpty()) {
-            Toast.makeText(this, "Đang dùng mặc định: " + prefs.keyword(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_default_key, prefs.keyword()), Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Đã lưu từ khóa: " + raw, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_saved_key, raw), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -307,13 +367,13 @@ public final class MainActivity extends AppCompatActivity {
         }
         save();
         testing = true;
-        test.setText("Dừng test");
+        test.setText(R.string.btn_stop_test);
         row.setVisibility(View.VISIBLE);
         icon.setImageResource(R.drawable.ic_mic);
         icon.setImageTintList(
                 ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_blue))
         );
-        result.setText("Đang tải AI để nghe thử...");
+        result.setText(R.string.test_loading);
         result.setTextColor(ContextCompat.getColor(this, R.color.accent_blue));
 
         Sherpa.load(this, new Sherpa.Callback() {
@@ -326,7 +386,7 @@ public final class MainActivity extends AppCompatActivity {
                         }
                         return;
                     }
-                    result.setText("Hãy nói to: " + prefs.keyword());
+                    result.setText(getString(R.string.test_speak, prefs.keyword()));
                     tester.start(engine, Keyword.split(prefs.keyword()), prefs.threshold(), true);
                 });
             }
@@ -335,7 +395,7 @@ public final class MainActivity extends AppCompatActivity {
             public void fail(Exception err) {
                 runOnUiThread(() -> {
                     halt();
-                    result.setText("Lỗi tải AI: " + err.getMessage());
+                    result.setText(getString(R.string.test_load_error, err.getMessage()));
                 });
             }
         });
@@ -350,7 +410,7 @@ public final class MainActivity extends AppCompatActivity {
             Sherpa.release();
         }
         if (test != null) {
-            test.setText("Test từ khóa");
+            test.setText(R.string.btn_test_key);
         }
     }
 
@@ -358,23 +418,87 @@ public final class MainActivity extends AppCompatActivity {
         if (armed) {
             pill.setBackgroundResource(R.drawable.bg_pill_status_armed);
             dot.setImageResource(R.drawable.dot_armed);
-            badge.setText("ĐANG HOẠT ĐỘNG");
+            badge.setText(R.string.status_armed);
             badge.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
 
             toggle.setBackgroundResource(R.drawable.bg_hero_armed);
-            label.setText("TẮT MAX TAC");
-            hero.setText(status != null ? status : "Đang canh mật mã: " + prefs.keyword());
+            toggle.setElevation(10f * getResources().getDisplayMetrics().density);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                int green = ContextCompat.getColor(this, R.color.armed_green);
+                toggle.setOutlineAmbientShadowColor(green);
+                toggle.setOutlineSpotShadowColor(green);
+            }
+            glow.setVisibility(View.VISIBLE);
+            if (pulse == null) {
+                pulse = ObjectAnimator.ofPropertyValuesHolder(
+                        glow,
+                        PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.08f),
+                        PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.08f),
+                        PropertyValuesHolder.ofFloat(View.ALPHA, 0.65f, 1.0f)
+                );
+                pulse.setDuration(1300L);
+                pulse.setRepeatMode(ValueAnimator.REVERSE);
+                pulse.setRepeatCount(ValueAnimator.INFINITE);
+                pulse.start();
+            }
+            label.setText(R.string.btn_disarm);
+            hero.setText(status != null ? status : getString(R.string.hero_armed, prefs.keyword()));
             hero.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
         } else {
+            if (pulse != null) {
+                pulse.cancel();
+                pulse = null;
+            }
+            glow.setVisibility(View.GONE);
+            toggle.setElevation(0f);
             pill.setBackgroundResource(R.drawable.bg_pill_status_idle);
             dot.setImageResource(R.drawable.dot_idle);
-            badge.setText("KHÔNG HOẠT ĐỘNG");
+            badge.setText(R.string.status_idle);
             badge.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
 
             toggle.setBackgroundResource(R.drawable.bg_hero_idle);
-            label.setText("BẬT MAX TAC");
-            hero.setText(status != null ? status : "Chạm nút để kích hoạt Max Tac");
+            label.setText(R.string.btn_arm);
+            hero.setText(status != null ? status : getString(R.string.hero_idle));
             hero.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        }
+    }
+
+    private void choose() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_lang, null);
+        View optEn = view.findViewById(R.id.optEn);
+        View optVi = view.findViewById(R.id.optVi);
+        View checkEn = view.findViewById(R.id.checkEn);
+        View checkVi = view.findViewById(R.id.checkVi);
+
+        boolean vi = Prefs.VI.equals(prefs.lang());
+        optEn.setBackgroundResource(vi ? R.drawable.bg_input : R.drawable.bg_lang_selected);
+        optVi.setBackgroundResource(vi ? R.drawable.bg_lang_selected : R.drawable.bg_input);
+        checkEn.setVisibility(vi ? View.GONE : View.VISIBLE);
+        checkVi.setVisibility(vi ? View.VISIBLE : View.GONE);
+
+        AlertDialog box = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
+        if (box.getWindow() != null) {
+            box.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+
+        optEn.setOnClickListener(v -> pick(box, Prefs.EN));
+        optVi.setOnClickListener(v -> pick(box, Prefs.VI));
+        view.findViewById(R.id.langCloseBtn).setOnClickListener(v -> box.dismiss());
+        box.show();
+    }
+
+    private void pick(AlertDialog box, String code) {
+        box.dismiss();
+        if (!code.equals(prefs.lang())) {
+            prefs.lang(code);
+            if (drawer != null) {
+                drawer.closeDrawer(GravityCompat.END, false);
+            }
+            GuardianService.reload(this);
+            WidgetService.refresh(this);
+            recreate();
         }
     }
 
@@ -417,14 +541,14 @@ public final class MainActivity extends AppCompatActivity {
 
     private void dialog() {
         new AlertDialog.Builder(this)
-                .setTitle("Cần quyền Micro")
-                .setMessage("Bạn đã tắt quyền Micro trước đó. Hãy vào Cài đặt -> Quyền -> Micro để bật lại rồi mới kích hoạt được Max Tac.")
-                .setPositiveButton("Mở Cài đặt", (d, w) -> {
+                .setTitle(R.string.mic_dialog_title)
+                .setMessage(R.string.mic_dialog_msg)
+                .setPositiveButton(R.string.btn_open_settings, (d, w) -> {
                     Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                     intent.setData(Uri.fromParts("package", getPackageName(), null));
                     startActivity(intent);
                 })
-                .setNegativeButton("Đóng", (d, w) -> pending = false)
+                .setNegativeButton(R.string.btn_close, (d, w) -> pending = false)
                 .show();
     }
 }

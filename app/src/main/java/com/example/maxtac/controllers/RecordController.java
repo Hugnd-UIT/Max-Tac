@@ -10,7 +10,9 @@ import android.media.MediaRecorder;
 
 import androidx.core.content.ContextCompat;
 
+import com.example.maxtac.R;
 import com.example.maxtac.utils.Keyword;
+import com.example.maxtac.utils.Lang;
 import com.example.maxtac.utils.Sherpa;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 
@@ -66,7 +68,7 @@ public final class RecordController {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             if (listener != null) {
-                listener.error("Thiếu quyền Micro (RECORD_AUDIO)");
+                listener.error(Lang.text(ctx, R.string.rec_need_mic));
             }
             return;
         }
@@ -97,7 +99,7 @@ public final class RecordController {
         if (mic == null) {
             active = false;
             if (listener != null) {
-                listener.error("Không mở được Micro");
+                listener.error(Lang.text(ctx, R.string.rec_open_fail));
             }
             return;
         }
@@ -187,7 +189,7 @@ public final class RecordController {
             }
         } catch (Exception err) {
             if (active && listener != null) {
-                listener.error("Lỗi nhận diện: " + err.getMessage());
+                listener.error(Lang.text(ctx, R.string.rec_error, err.getMessage()));
             }
         } finally {
             active = false;

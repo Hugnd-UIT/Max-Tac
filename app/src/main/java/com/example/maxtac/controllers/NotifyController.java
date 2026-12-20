@@ -26,6 +26,7 @@ import com.example.maxtac.MainActivity;
 import com.example.maxtac.R;
 import com.example.maxtac.services.GuardianService;
 import com.example.maxtac.services.WidgetService;
+import com.example.maxtac.utils.Lang;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +60,7 @@ public final class NotifyController {
         }
         NotificationChannel guardian = new NotificationChannel(
                 GUARDIAN,
-                ctx.getString(R.string.notif_channel_guardian),
+                Lang.text(ctx, R.string.notif_channel_guardian),
                 NotificationManager.IMPORTANCE_LOW
         );
         guardian.setShowBadge(false);
@@ -67,7 +68,7 @@ public final class NotifyController {
 
         NotificationChannel alarm = new NotificationChannel(
                 ALARM,
-                ctx.getString(R.string.notif_channel_alarm),
+                Lang.text(ctx, R.string.notif_channel_alarm),
                 NotificationManager.IMPORTANCE_HIGH
         );
         alarm.setSound(null, null);
@@ -90,13 +91,14 @@ public final class NotifyController {
                 ctx, 2, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        channels();
         return new NotificationCompat.Builder(ctx, GUARDIAN)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Max Tac đang bảo vệ")
+                .setContentTitle(Lang.text(ctx, R.string.notif_guard_title))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openPi)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "TẮT MAX TAC", stopPi)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, Lang.text(ctx, R.string.notif_guard_stop), stopPi)
                 .build();
     }
 
@@ -104,6 +106,7 @@ public final class NotifyController {
         if (manager == null) {
             return;
         }
+        channels();
         Intent full = new Intent(ctx, AlarmActivity.class);
         full.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         full.putExtra(AlarmActivity.WORD, keyword);
@@ -119,15 +122,15 @@ public final class NotifyController {
 
         Notification notif = new NotificationCompat.Builder(ctx, ALARM)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentTitle("KHẨN CẤP: Phát hiện \"" + keyword + "\"")
-                .setContentText("Đang hú còi báo động — chạm HỦY BÁO ĐỘNG để tắt")
+                .setContentTitle(Lang.text(ctx, R.string.notif_alarm_title, keyword))
+                .setContentText(Lang.text(ctx, R.string.notif_alarm_text))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
                 .setFullScreenIntent(fullPi, true)
                 .setContentIntent(fullPi)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "HỦY BÁO ĐỘNG", cancelPi)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, Lang.text(ctx, R.string.notif_alarm_cancel), cancelPi)
                 .build();
 
         manager.notify(ALARM_ID, notif);
@@ -143,14 +146,14 @@ public final class NotifyController {
         List<String> list = phones(raw);
         if (list.isEmpty()) {
             if (cb != null) {
-                cb.done(false, "Chưa cài số điện thoại SOS");
+                cb.done(false, Lang.text(ctx, R.string.sms_no_phone));
             }
             return;
         }
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS)
                 != PackageManager.PERMISSION_GRANTED) {
             if (cb != null) {
-                cb.done(false, "Thiếu quyền gửi SMS");
+                cb.done(false, Lang.text(ctx, R.string.sms_no_perm));
             }
             return;
         }
@@ -249,12 +252,12 @@ public final class NotifyController {
         if (loc != null) {
             body = String.format(
                     Locale.US,
-                    "KHẨN CẤP! Max-Tac phát hiện tín hiệu cầu cứu! Vị trí: https://maps.google.com/?q=%.6f,%.6f",
+                    Lang.text(ctx, R.string.sms_body_loc),
                     loc.getLatitude(),
                     loc.getLongitude()
             );
         } else {
-            body = "KHẨN CẤP! Max-Tac phát hiện tín hiệu cầu cứu!";
+            body = Lang.text(ctx, R.string.sms_body_plain);
         }
 
         try {
@@ -263,7 +266,7 @@ public final class NotifyController {
                     : SmsManager.getDefault();
             if (sms == null) {
                 if (cb != null) {
-                    cb.done(false, "Thiết bị không hỗ trợ SMS");
+                    cb.done(false, Lang.text(ctx, R.string.sms_unsupported));
                 }
                 return;
             }
@@ -272,12 +275,12 @@ public final class NotifyController {
                 sms.sendMultipartTextMessage(phone, null, parts, null, null);
             }
             if (cb != null) {
-                cb.done(true, "Đã gửi SMS SOS tới " + list.size() + " số"
-                        + (loc != null ? " (kèm GPS)" : " (chưa có GPS)"));
+                String gps = Lang.text(ctx, loc != null ? R.string.sms_with_gps : R.string.sms_no_gps);
+                cb.done(true, Lang.text(ctx, R.string.sms_sent, list.size(), gps));
             }
         } catch (Exception err) {
             if (cb != null) {
-                cb.done(false, "Gửi SMS thất bại: " + err.getMessage());
+                cb.done(false, Lang.text(ctx, R.string.sms_failed, err.getMessage()));
             }
         }
     }

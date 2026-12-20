@@ -1,5 +1,6 @@
 package com.example.maxtac;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,7 +12,14 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.example.maxtac.utils.Lang;
+
 public final class SplashActivity extends AppCompatActivity {
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
 
     private static final long DELAY = 1000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
