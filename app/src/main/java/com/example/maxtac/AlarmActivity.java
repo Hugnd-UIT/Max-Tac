@@ -22,17 +22,18 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
+import com.example.maxtac.services.GuardianService;
 import com.example.maxtac.services.WidgetService;
-import com.example.maxtac.utils.Prefs;
 import com.google.android.material.button.MaterialButton;
 
 public final class AlarmActivity extends AppCompatActivity {
 
     public static final String WORD = "word";
     public static final String STOP = "com.example.maxtac.ACTION_STOP_ALARM";
+    public static final String NOTE = "com.example.maxtac.ACTION_NOTE";
+    public static final String TEXT = "text";
 
     private TextView info;
-    private Prefs prefs;
     private AlarmController alarm;
     private NotifyController notify;
     private boolean registered;
@@ -40,8 +41,14 @@ public final class AlarmActivity extends AppCompatActivity {
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context ctx, Intent intent) {
-            if (intent != null && STOP.equals(intent.getAction())) {
+            if (intent == null) {
+                return;
+            }
+            String action = intent.getAction();
+            if (STOP.equals(action)) {
                 close();
+            } else if (NOTE.equals(action)) {
+                render(intent.getStringExtra(TEXT));
             }
         }
     };
@@ -66,7 +73,6 @@ public final class AlarmActivity extends AppCompatActivity {
         info = findViewById(R.id.alarmInfo);
         MaterialButton action = findViewById(R.id.alarmActionBtn);
 
-        prefs = new Prefs(this);
         alarm = new AlarmController(this);
         notify = new NotifyController(this);
 
@@ -78,7 +84,9 @@ public final class AlarmActivity extends AppCompatActivity {
             }
         });
 
-        IntentFilter filter = new IntentFilter(STOP);
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(STOP);
+        filter.addAction(NOTE);
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         registered = true;
 
@@ -89,6 +97,7 @@ public final class AlarmActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        fire();
     }
 
     @Override
@@ -97,29 +106,28 @@ public final class AlarmActivity extends AppCompatActivity {
             unregisterReceiver(receiver);
             registered = false;
         }
-        alarm.stop();
-        notify.clear();
-        WidgetService.refresh(this);
         super.onDestroy();
     }
 
     private void fire() {
-        alarm.start(() -> runOnUiThread(this::close));
+        if (!AlarmController.ringing()) {
+            alarm.start(() -> runOnUiThread(this::close));
+        }
         WidgetService.refresh(this);
+        render(GuardianService.note());
+    }
 
-        if (prefs.sms() && !prefs.phone().isEmpty()) {
+    private void render(String text) {
+        if (text != null && !text.isEmpty()) {
             info.setVisibility(View.VISIBLE);
-            info.setText("Đang gửi vị trí cho người thân...");
-            notify.sms(prefs.phone(), (ok, detail) ->
-                    runOnUiThread(() -> info.setText(detail))
-            );
+            info.setText(text);
         } else {
             info.setVisibility(View.GONE);
         }
     }
 
     private void close() {
-        alarm.stop();
+        AlarmController.halt();
         notify.clear();
         WidgetService.refresh(this);
         finish();

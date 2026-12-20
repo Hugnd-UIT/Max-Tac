@@ -33,8 +33,10 @@ public final class GuardianService extends Service {
     public static final String STATUS = "status";
 
     private static volatile boolean active;
+    private static volatile String note = "";
 
     private Prefs prefs;
+    private AlarmController alarm;
     private NotifyController notify;
     private RecordController record;
     private PowerManager.WakeLock wake;
@@ -42,6 +44,10 @@ public final class GuardianService extends Service {
 
     public static boolean running() {
         return active;
+    }
+
+    public static String note() {
+        return note;
     }
 
     public static void start(Context ctx) {
@@ -55,6 +61,7 @@ public final class GuardianService extends Service {
         p.armed(false);
         active = false;
         AlarmController.halt();
+        new NotifyController(ctx).clear();
         Intent close = new Intent(AlarmActivity.STOP);
         close.setPackage(ctx.getPackageName());
         ctx.sendBroadcast(close);
@@ -75,6 +82,7 @@ public final class GuardianService extends Service {
     public void onCreate() {
         super.onCreate();
         prefs = new Prefs(this);
+        alarm = new AlarmController(this);
         notify = new NotifyController(this);
         record = new RecordController(this, new RecordController.Listener() {
             @Override
@@ -149,6 +157,10 @@ public final class GuardianService extends Service {
     public void onDestroy() {
         active = false;
         prefs.armed(false);
+        AlarmController.halt();
+        if (notify != null) {
+            notify.clear();
+        }
         if (record != null) {
             record.stop();
         }
@@ -213,19 +225,49 @@ public final class GuardianService extends Service {
     }
 
     private void trigger(String word) {
+        if (AlarmController.ringing()) {
+            return;
+        }
+        alarm.start(() -> {
+            notify.clear();
+            Intent close = new Intent(AlarmActivity.STOP);
+            close.setPackage(getPackageName());
+            sendBroadcast(close);
+            WidgetService.refresh(this);
+        });
+        if (prefs.sms() && !prefs.phone().isEmpty()) {
+            note = "Đang gửi vị trí cho người thân...";
+            emit(note);
+            notify.sms(prefs.phone(), (ok, detail) -> {
+                note = detail;
+                emit(detail);
+            });
+        } else {
+            note = "";
+            emit("");
+        }
         notify.alarm(word);
+        WidgetService.refresh(this);
+
         Intent intent = new Intent(this, AlarmActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         intent.putExtra(AlarmActivity.WORD, word);
-        startActivity(intent);
+        try {
+            startActivity(intent);
+        } catch (Exception ignored) {
+        }
     }
 
     private void shutdown(String msg) {
         reason = msg;
         active = false;
         prefs.armed(false);
+        AlarmController.halt();
+        if (notify != null) {
+            notify.clear();
+        }
         if (record != null) {
             record.stop();
         }
@@ -260,6 +302,13 @@ public final class GuardianService extends Service {
         intent.setPackage(getPackageName());
         intent.putExtra(ARMED, armed);
         intent.putExtra(STATUS, status);
+        sendBroadcast(intent);
+    }
+
+    private void emit(String text) {
+        Intent intent = new Intent(AlarmActivity.NOTE);
+        intent.setPackage(getPackageName());
+        intent.putExtra(AlarmActivity.TEXT, text);
         sendBroadcast(intent);
     }
 }

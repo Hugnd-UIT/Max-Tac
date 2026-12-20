@@ -25,6 +25,7 @@ import com.example.maxtac.AlarmActivity;
 import com.example.maxtac.MainActivity;
 import com.example.maxtac.R;
 import com.example.maxtac.services.GuardianService;
+import com.example.maxtac.services.WidgetService;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -110,16 +111,23 @@ public final class NotifyController {
                 ctx, 3, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        Intent cancel = new Intent(ctx, WidgetService.class);
+        cancel.setAction(WidgetService.CANCEL);
+        PendingIntent cancelPi = PendingIntent.getBroadcast(
+                ctx, 4, cancel, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
         Notification notif = new NotificationCompat.Builder(ctx, ALARM)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("KHẨN CẤP: Phát hiện \"" + keyword + "\"")
-                .setContentText("Chạm để mở màn hình hủy hoặc dừng báo động")
+                .setContentText("Đang hú còi báo động — chạm HỦY BÁO ĐỘNG để tắt")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
                 .setFullScreenIntent(fullPi, true)
                 .setContentIntent(fullPi)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "HỦY BÁO ĐỘNG", cancelPi)
                 .build();
 
         manager.notify(ALARM_ID, notif);
