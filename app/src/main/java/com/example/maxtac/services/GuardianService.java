@@ -19,31 +19,26 @@ import com.example.maxtac.controllers.NotifyController;
 import com.example.maxtac.controllers.RecordController;
 import com.example.maxtac.utils.Keyword;
 import com.example.maxtac.utils.Prefs;
-import com.example.maxtac.utils.Vosk;
-
-import org.vosk.Model;
+import com.example.maxtac.utils.Sherpa;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 
 public final class GuardianService extends Service {
 
-    public static final String ACTION_START = "com.example.maxtac.ACTION_START";
-    public static final String ACTION_STOP = "com.example.maxtac.ACTION_STOP";
-    public static final String ACTION_RELOAD = "com.example.maxtac.ACTION_RELOAD";
-    public static final String ACTION_STATE = "com.example.maxtac.ACTION_STATE";
-    public static final String ACTION_LEVEL = "com.example.maxtac.ACTION_LEVEL";
+    public static final String START = "com.example.maxtac.ACTION_START";
+    public static final String STOP = "com.example.maxtac.ACTION_STOP";
+    public static final String RELOAD = "com.example.maxtac.ACTION_RELOAD";
+    public static final String STATE = "com.example.maxtac.ACTION_STATE";
 
-    public static final String EXTRA_ARMED = "armed";
-    public static final String EXTRA_STATUS = "status";
-    public static final String EXTRA_DB = "db";
+    public static final String ARMED = "armed";
+    public static final String STATUS = "status";
 
-    private static final long LEVEL_STEP_MS = 140L;
     private static volatile boolean active;
 
     private Prefs prefs;
     private NotifyController notify;
     private RecordController record;
     private PowerManager.WakeLock wake;
-    private long lastLevelAt;
-    private String stopReason;
+    private String reason;
 
     public static boolean running() {
         return active;
@@ -51,7 +46,7 @@ public final class GuardianService extends Service {
 
     public static void start(Context ctx) {
         Intent intent = new Intent(ctx, GuardianService.class);
-        intent.setAction(ACTION_START);
+        intent.setAction(START);
         ContextCompat.startForegroundService(ctx, intent);
     }
 
@@ -59,10 +54,10 @@ public final class GuardianService extends Service {
         Prefs p = new Prefs(ctx);
         p.armed(false);
         active = false;
-        AlarmController.stopAll();
-        Intent closeAlarm = new Intent(AlarmActivity.ACTION_STOP_ALARM);
-        closeAlarm.setPackage(ctx.getPackageName());
-        ctx.sendBroadcast(closeAlarm);
+        AlarmController.halt();
+        Intent close = new Intent(AlarmActivity.STOP);
+        close.setPackage(ctx.getPackageName());
+        ctx.sendBroadcast(close);
         ctx.stopService(new Intent(ctx, GuardianService.class));
         WidgetService.refresh(ctx);
     }
@@ -72,7 +67,7 @@ public final class GuardianService extends Service {
             return;
         }
         Intent intent = new Intent(ctx, GuardianService.class);
-        intent.setAction(ACTION_RELOAD);
+        intent.setAction(RELOAD);
         ctx.startService(intent);
     }
 
@@ -84,11 +79,6 @@ public final class GuardianService extends Service {
         record = new RecordController(this, new RecordController.Listener() {
             @Override
             public void level(float db) {
-                long now = System.currentTimeMillis();
-                if (now - lastLevelAt >= LEVEL_STEP_MS) {
-                    lastLevelAt = now;
-                    emitLevel(db);
-                }
             }
 
             @Override
@@ -97,7 +87,7 @@ public final class GuardianService extends Service {
 
             @Override
             public void hit(String word) {
-                triggerAlarm(word);
+                trigger(word);
             }
 
             @Override
@@ -109,15 +99,15 @@ public final class GuardianService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        String action = intent != null ? intent.getAction() : ACTION_START;
+        String action = intent != null ? intent.getAction() : START;
 
-        if (ACTION_STOP.equals(action)) {
+        if (STOP.equals(action)) {
             shutdown(null);
             return START_NOT_STICKY;
         }
 
-        if (ACTION_RELOAD.equals(action) && active) {
-            applyConfig();
+        if (RELOAD.equals(action) && active) {
+            apply();
             return START_STICKY;
         }
 
@@ -126,31 +116,31 @@ public final class GuardianService extends Service {
             prefs.armed(false);
             active = false;
             WidgetService.refresh(this);
-            emitState(false, "Thiếu quyền Micro");
+            emit(false, "Thiếu quyền Micro");
             stopSelf();
             return START_NOT_STICKY;
         }
 
         try {
-            promoteForeground();
+            foreground();
         } catch (SecurityException err) {
             prefs.armed(false);
             active = false;
             WidgetService.refresh(this);
-            emitState(false, "Thiếu quyền Micro");
+            emit(false, "Thiếu quyền Micro");
             stopSelf();
             return START_NOT_STICKY;
         }
         if (!active) {
-            stopReason = null;
+            reason = null;
             active = true;
             prefs.armed(true);
-            acquireWake();
+            acquire();
             WidgetService.refresh(this);
-            emitState(true, "Đang tải mô hình AI...");
-            bootEngine();
+            emit(true, "Đang tải mô hình AI...");
+            boot();
         } else {
-            applyConfig();
+            apply();
         }
         return START_STICKY;
     }
@@ -162,12 +152,12 @@ public final class GuardianService extends Service {
         if (record != null) {
             record.stop();
         }
-        Vosk.release();
-        releaseWake();
+        Sherpa.release();
+        release();
         WidgetService.refresh(this);
-        String msg = stopReason != null ? stopReason : "Chạm nút để kích hoạt Max Tac";
-        stopReason = null;
-        emitState(false, msg);
+        String msg = reason != null ? reason : "Chạm nút để kích hoạt Max Tac";
+        reason = null;
+        emit(false, msg);
         super.onDestroy();
     }
 
@@ -176,33 +166,33 @@ public final class GuardianService extends Service {
         return null;
     }
 
-    private void promoteForeground() {
+    private void foreground() {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 : 0;
         ServiceCompat.startForeground(
                 this,
-                NotifyController.ID_GUARDIAN,
+                NotifyController.GUARDIAN_ID,
                 notify.guardian(prefs.keyword()),
                 type
         );
     }
 
-    private void bootEngine() {
-        Vosk.load(this, new Vosk.Callback() {
+    private void boot() {
+        Sherpa.load(this, new Sherpa.Callback() {
             @Override
-            public void ready(Model model) {
+            public void ready(OfflineRecognizer engine) {
                 if (!active) {
-                    Vosk.release();
+                    Sherpa.release();
                     return;
                 }
                 record.start(
-                        model,
+                        engine,
                         Keyword.split(prefs.keyword()),
                         prefs.threshold(),
                         false
                 );
-                emitState(true, "Đang bảo vệ");
+                emit(true, "Đang bảo vệ");
             }
 
             @Override
@@ -212,42 +202,42 @@ public final class GuardianService extends Service {
         });
     }
 
-    private void applyConfig() {
+    private void apply() {
         if (record != null) {
             record.gate(prefs.threshold());
             record.words(Keyword.split(prefs.keyword()));
         }
-        promoteForeground();
+        foreground();
         WidgetService.refresh(this);
-        emitState(true, "Đang bảo vệ");
+        emit(true, "Đang bảo vệ");
     }
 
-    private void triggerAlarm(String word) {
+    private void trigger(String word) {
         notify.alarm(word);
         Intent intent = new Intent(this, AlarmActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        intent.putExtra(AlarmActivity.EXTRA_WORD, word);
+        intent.putExtra(AlarmActivity.WORD, word);
         startActivity(intent);
     }
 
-    private void shutdown(String reason) {
-        stopReason = reason;
+    private void shutdown(String msg) {
+        reason = msg;
         active = false;
         prefs.armed(false);
         if (record != null) {
             record.stop();
         }
-        Vosk.release();
-        releaseWake();
+        Sherpa.release();
+        release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         WidgetService.refresh(this);
-        emitState(false, reason != null ? reason : "Chạm nút để kích hoạt Max Tac");
+        emit(false, msg != null ? msg : "Chạm nút để kích hoạt Max Tac");
         stopSelf();
     }
 
-    private void acquireWake() {
+    private void acquire() {
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null && wake == null) {
             wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "maxtac:guardian");
@@ -255,7 +245,7 @@ public final class GuardianService extends Service {
         }
     }
 
-    private void releaseWake() {
+    private void release() {
         if (wake != null && wake.isHeld()) {
             try {
                 wake.release();
@@ -265,18 +255,11 @@ public final class GuardianService extends Service {
         wake = null;
     }
 
-    private void emitState(boolean armed, String status) {
-        Intent intent = new Intent(ACTION_STATE);
+    private void emit(boolean armed, String status) {
+        Intent intent = new Intent(STATE);
         intent.setPackage(getPackageName());
-        intent.putExtra(EXTRA_ARMED, armed);
-        intent.putExtra(EXTRA_STATUS, status);
-        sendBroadcast(intent);
-    }
-
-    private void emitLevel(float db) {
-        Intent intent = new Intent(ACTION_LEVEL);
-        intent.setPackage(getPackageName());
-        intent.putExtra(EXTRA_DB, db);
+        intent.putExtra(ARMED, armed);
+        intent.putExtra(STATUS, status);
         sendBroadcast(intent);
     }
 }

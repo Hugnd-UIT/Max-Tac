@@ -16,10 +16,10 @@ import com.example.maxtac.R;
 
 public final class AlarmController {
 
-    private static final int SIREN_RATE = 16000;
-    private static final int SIREN_MS = 900;
-    private static final long FLASH_MS = 240L;
-    public static final long DURATION_MS = 10 * 60 * 1000L;
+    private static final int RATE = 16000;
+    private static final int CYCLE = 900;
+    private static final long BLINK = 240L;
+    public static final long LIMIT = 10 * 60 * 1000L;
 
     private final Context ctx;
     private final AudioManager audio;
@@ -28,32 +28,32 @@ public final class AlarmController {
 
     private static volatile AlarmController current;
     private volatile boolean running;
-    private int savedAlarmVol = -1;
-    private int savedMusicVol = -1;
-    private String flashCam;
-    private boolean torchOn;
-    private Thread soundThread;
-    private MediaPlayer activePlayer;
-    private AudioTrack activeTrack;
-    private Runnable onDone;
+    private int volAlarm = -1;
+    private int volMusic = -1;
+    private String cam;
+    private boolean lit;
+    private Thread worker;
+    private MediaPlayer player;
+    private AudioTrack track;
+    private Runnable done;
 
-    private final Runnable autoStopTask = () -> {
-        Runnable cb = onDone;
+    private final Runnable stopper = () -> {
+        Runnable cb = done;
         stop();
         if (cb != null) {
             cb.run();
         }
     };
 
-    private final Runnable flashTask = new Runnable() {
+    private final Runnable blinker = new Runnable() {
         @Override
         public void run() {
-            if (!running || flashCam == null || camera == null) {
+            if (!running || cam == null || camera == null) {
                 return;
             }
-            torchOn = !torchOn;
-            setTorch(torchOn);
-            handler.postDelayed(this, FLASH_MS);
+            lit = !lit;
+            torch(lit);
+            handler.postDelayed(this, BLINK);
         }
     };
 
@@ -61,15 +61,15 @@ public final class AlarmController {
         this.ctx = ctx.getApplicationContext();
         this.audio = (AudioManager) this.ctx.getSystemService(Context.AUDIO_SERVICE);
         this.camera = (CameraManager) this.ctx.getSystemService(Context.CAMERA_SERVICE);
-        this.flashCam = findFlashCamera();
+        this.cam = findCamera();
     }
 
-    public static boolean isRinging() {
+    public static boolean ringing() {
         AlarmController inst = current;
         return inst != null && inst.active();
     }
 
-    public static void stopAll() {
+    public static void halt() {
         AlarmController inst = current;
         if (inst != null) {
             inst.stop();
@@ -84,23 +84,23 @@ public final class AlarmController {
         start(null);
     }
 
-    public synchronized void start(Runnable doneCallback) {
+    public synchronized void start(Runnable cb) {
         if (running) {
             return;
         }
         current = this;
         running = true;
-        onDone = doneCallback;
-        boostVolume();
+        done = cb;
+        boost();
 
-        if (flashCam != null) {
-            torchOn = false;
-            handler.post(flashTask);
+        if (cam != null) {
+            lit = false;
+            handler.post(blinker);
         }
-        handler.postDelayed(autoStopTask, DURATION_MS);
+        handler.postDelayed(stopper, LIMIT);
 
-        soundThread = new Thread(this::soundLoop, "maxtac-alarm");
-        soundThread.start();
+        worker = new Thread(this::loop, "maxtac-alarm");
+        worker.start();
     }
 
     public synchronized void stop() {
@@ -108,50 +108,50 @@ public final class AlarmController {
         if (current == this) {
             current = null;
         }
-        onDone = null;
-        handler.removeCallbacks(autoStopTask);
-        handler.removeCallbacks(flashTask);
-        torchOn = false;
-        setTorch(false);
+        done = null;
+        handler.removeCallbacks(stopper);
+        handler.removeCallbacks(blinker);
+        lit = false;
+        torch(false);
 
-        stopAudioObjects();
+        quiet();
 
-        Thread thread = soundThread;
-        soundThread = null;
+        Thread thread = worker;
+        worker = null;
         if (thread != null) {
             thread.interrupt();
         }
-        restoreVolume();
+        restore();
     }
 
-    private void soundLoop() {
-        short[] sirenPcm = buildSiren();
+    private void loop() {
+        short[] pcm = tone();
         AudioAttributes attrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
 
         while (running && !Thread.currentThread().isInterrupted()) {
-            playSiren(sirenPcm, attrs);
+            siren(pcm, attrs);
             if (!running) {
                 break;
             }
-            playVoice();
+            voice();
             if (!running) {
                 break;
             }
-            playVoice();
+            voice();
         }
     }
 
-    private void playSiren(short[] pcm, AudioAttributes attrs) {
-        AudioTrack track = null;
+    private void siren(short[] pcm, AudioAttributes attrs) {
+        AudioTrack audioTrack = null;
         try {
             int bytes = pcm.length * 2;
-            track = new AudioTrack(
+            audioTrack = new AudioTrack(
                     attrs,
                     new AudioFormat.Builder()
-                            .setSampleRate(SIREN_RATE)
+                            .setSampleRate(RATE)
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build(),
@@ -159,11 +159,11 @@ public final class AlarmController {
                     AudioTrack.MODE_STATIC,
                     AudioManager.AUDIO_SESSION_ID_GENERATE
             );
-            activeTrack = track;
-            track.write(pcm, 0, pcm.length);
-            track.play();
+            track = audioTrack;
+            audioTrack.write(pcm, 0, pcm.length);
+            audioTrack.play();
 
-            long end = System.currentTimeMillis() + SIREN_MS;
+            long end = System.currentTimeMillis() + CYCLE;
             while (running && System.currentTimeMillis() < end) {
                 Thread.sleep(60);
             }
@@ -171,175 +171,175 @@ public final class AlarmController {
             Thread.currentThread().interrupt();
         } catch (Exception ignored) {
         } finally {
-            activeTrack = null;
-            if (track != null) {
+            track = null;
+            if (audioTrack != null) {
                 try {
-                    track.stop();
+                    audioTrack.stop();
                 } catch (Exception ignored) {
                 }
-                track.release();
+                audioTrack.release();
             }
         }
     }
 
-    private void playVoice() {
-        MediaPlayer player = null;
+    private void voice() {
+        MediaPlayer mp = null;
         LoudnessEnhancer booster = null;
-        final Object done = new Object();
+        final Object lock = new Object();
         final boolean[] finished = new boolean[]{false};
 
         try {
-            AudioAttributes voiceAttrs = new AudioAttributes.Builder()
+            AudioAttributes attrs = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build();
-            int sessionId = audio != null
+            int session = audio != null
                     ? audio.generateAudioSessionId()
                     : AudioManager.AUDIO_SESSION_ID_GENERATE;
-            player = MediaPlayer.create(ctx, R.raw.raw_voice, voiceAttrs, sessionId);
-            if (player == null) {
+            mp = MediaPlayer.create(ctx, R.raw.raw_voice, attrs, session);
+            if (mp == null) {
                 return;
             }
-            activePlayer = player;
-            player.setVolume(1.0f, 1.0f);
+            player = mp;
+            mp.setVolume(1.0f, 1.0f);
             try {
-                booster = new LoudnessEnhancer(player.getAudioSessionId());
+                booster = new LoudnessEnhancer(mp.getAudioSessionId());
                 booster.setTargetGain(1200);
                 booster.setEnabled(true);
             } catch (Exception ignored) {
             }
-            player.setOnCompletionListener(mp -> {
-                synchronized (done) {
+            mp.setOnCompletionListener(src -> {
+                synchronized (lock) {
                     finished[0] = true;
-                    done.notifyAll();
+                    lock.notifyAll();
                 }
             });
-            player.setOnErrorListener((mp, what, extra) -> {
-                synchronized (done) {
+            mp.setOnErrorListener((src, what, extra) -> {
+                synchronized (lock) {
                     finished[0] = true;
-                    done.notifyAll();
+                    lock.notifyAll();
                 }
                 return true;
             });
-            player.start();
+            mp.start();
 
-            synchronized (done) {
+            synchronized (lock) {
                 while (running && !finished[0]) {
-                    done.wait(200);
+                    lock.wait(200);
                 }
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         } catch (Exception ignored) {
         } finally {
-            activePlayer = null;
+            player = null;
             if (booster != null) {
                 try {
                     booster.release();
                 } catch (Exception ignored) {
                 }
             }
-            if (player != null) {
+            if (mp != null) {
                 try {
-                    if (player.isPlaying()) {
-                        player.stop();
+                    if (mp.isPlaying()) {
+                        mp.stop();
                     }
                 } catch (Exception ignored) {
                 }
-                player.release();
+                mp.release();
             }
         }
     }
 
-    private void stopAudioObjects() {
-        AudioTrack track = activeTrack;
-        if (track != null) {
+    private void quiet() {
+        AudioTrack audioTrack = track;
+        if (audioTrack != null) {
             try {
-                track.pause();
-                track.flush();
+                audioTrack.pause();
+                audioTrack.flush();
             } catch (Exception ignored) {
             }
         }
-        MediaPlayer player = activePlayer;
-        if (player != null) {
+        MediaPlayer mp = player;
+        if (mp != null) {
             try {
-                if (player.isPlaying()) {
-                    player.stop();
+                if (mp.isPlaying()) {
+                    mp.stop();
                 }
             } catch (Exception ignored) {
             }
         }
     }
 
-    private short[] buildSiren() {
-        int total = (SIREN_RATE * SIREN_MS) / 1000;
+    private short[] tone() {
+        int total = (RATE * CYCLE) / 1000;
         short[] pcm = new short[total];
-        int switchSamples = (SIREN_RATE * 160) / 1000;
+        int step = (RATE * 160) / 1000;
         double phase = 0.0;
         for (int i = 0; i < total; i++) {
-            double freq = ((i / switchSamples) % 2 == 0) ? 2750.0 : 3400.0;
-            phase += (2.0 * Math.PI * freq) / SIREN_RATE;
+            double freq = ((i / step) % 2 == 0) ? 2750.0 : 3400.0;
+            phase += (2.0 * Math.PI * freq) / RATE;
             pcm[i] = (short) (Math.sin(phase) * 32000.0);
         }
         return pcm;
     }
 
-    private void boostVolume() {
+    private void boost() {
         if (audio == null) {
             return;
         }
         try {
-            savedAlarmVol = audio.getStreamVolume(AudioManager.STREAM_ALARM);
+            volAlarm = audio.getStreamVolume(AudioManager.STREAM_ALARM);
             audio.setStreamVolume(
                     AudioManager.STREAM_ALARM,
                     audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
                     0
             );
         } catch (SecurityException ignored) {
-            savedAlarmVol = -1;
+            volAlarm = -1;
         }
         try {
-            savedMusicVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            volMusic = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
             audio.setStreamVolume(
                     AudioManager.STREAM_MUSIC,
                     audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
                     0
             );
         } catch (SecurityException ignored) {
-            savedMusicVol = -1;
+            volMusic = -1;
         }
     }
 
-    private void restoreVolume() {
+    private void restore() {
         if (audio == null) {
             return;
         }
-        if (savedAlarmVol >= 0) {
+        if (volAlarm >= 0) {
             try {
-                audio.setStreamVolume(AudioManager.STREAM_ALARM, savedAlarmVol, 0);
+                audio.setStreamVolume(AudioManager.STREAM_ALARM, volAlarm, 0);
             } catch (SecurityException ignored) {
             }
-            savedAlarmVol = -1;
+            volAlarm = -1;
         }
-        if (savedMusicVol >= 0) {
+        if (volMusic >= 0) {
             try {
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVol, 0);
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volMusic, 0);
             } catch (SecurityException ignored) {
             }
-            savedMusicVol = -1;
+            volMusic = -1;
         }
     }
 
-    private String findFlashCamera() {
+    private String findCamera() {
         if (camera == null) {
             return null;
         }
         try {
             for (String id : camera.getCameraIdList()) {
                 CameraCharacteristics info = camera.getCameraCharacteristics(id);
-                Boolean hasFlash = info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Boolean flash = info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
                 Integer facing = info.get(CameraCharacteristics.LENS_FACING);
-                if (Boolean.TRUE.equals(hasFlash)
+                if (Boolean.TRUE.equals(flash)
                         && (facing == null || facing == CameraCharacteristics.LENS_FACING_BACK)) {
                     return id;
                 }
@@ -349,12 +349,12 @@ public final class AlarmController {
         return null;
     }
 
-    private void setTorch(boolean on) {
-        if (camera == null || flashCam == null) {
+    private void torch(boolean on) {
+        if (camera == null || cam == null) {
             return;
         }
         try {
-            camera.setTorchMode(flashCam, on);
+            camera.setTorchMode(cam, on);
         } catch (Exception ignored) {
         }
     }

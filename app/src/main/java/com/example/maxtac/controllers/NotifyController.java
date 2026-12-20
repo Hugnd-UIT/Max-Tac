@@ -32,14 +32,14 @@ import java.util.Locale;
 
 public final class NotifyController {
 
-    public static final String CHANNEL_GUARDIAN = "maxtac_guardian";
-    public static final String CHANNEL_ALARM = "maxtac_alarm";
-    public static final int ID_GUARDIAN = 1001;
-    public static final int ID_ALARM = 1002;
-    private static final long MAX_LOC_AGE_MS = 120_000L;
-    private static final long LOC_TIMEOUT_MS = 3000L;
+    public static final String GUARDIAN = "maxtac_guardian";
+    public static final String ALARM = "maxtac_alarm";
+    public static final int GUARDIAN_ID = 1001;
+    public static final int ALARM_ID = 1002;
+    private static final long AGE = 120_000L;
+    private static final long TIMEOUT = 3000L;
 
-    public interface SmsCallback {
+    public interface Callback {
         void done(boolean ok, String detail);
     }
 
@@ -57,7 +57,7 @@ public final class NotifyController {
             return;
         }
         NotificationChannel guardian = new NotificationChannel(
-                CHANNEL_GUARDIAN,
+                GUARDIAN,
                 ctx.getString(R.string.notif_channel_guardian),
                 NotificationManager.IMPORTANCE_LOW
         );
@@ -65,7 +65,7 @@ public final class NotifyController {
         manager.createNotificationChannel(guardian);
 
         NotificationChannel alarm = new NotificationChannel(
-                CHANNEL_ALARM,
+                ALARM,
                 ctx.getString(R.string.notif_channel_alarm),
                 NotificationManager.IMPORTANCE_HIGH
         );
@@ -77,19 +77,19 @@ public final class NotifyController {
     }
 
     public Notification guardian(String keyword) {
-        Intent openIntent = new Intent(ctx, MainActivity.class);
-        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPi = PendingIntent.getActivity(
-                ctx, 1, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                ctx, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        Intent stopIntent = new Intent(ctx, GuardianService.class);
-        stopIntent.setAction(GuardianService.ACTION_STOP);
+        Intent stop = new Intent(ctx, GuardianService.class);
+        stop.setAction(GuardianService.STOP);
         PendingIntent stopPi = PendingIntent.getService(
-                ctx, 2, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                ctx, 2, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        return new NotificationCompat.Builder(ctx, CHANNEL_GUARDIAN)
+        return new NotificationCompat.Builder(ctx, GUARDIAN)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle("Max Tac đang bảo vệ")
                 .setOngoing(true)
@@ -103,14 +103,14 @@ public final class NotifyController {
         if (manager == null) {
             return;
         }
-        Intent fullIntent = new Intent(ctx, AlarmActivity.class);
-        fullIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        fullIntent.putExtra(AlarmActivity.EXTRA_WORD, keyword);
+        Intent full = new Intent(ctx, AlarmActivity.class);
+        full.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        full.putExtra(AlarmActivity.WORD, keyword);
         PendingIntent fullPi = PendingIntent.getActivity(
-                ctx, 3, fullIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                ctx, 3, full, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        Notification notif = new NotificationCompat.Builder(ctx, CHANNEL_ALARM)
+        Notification notif = new NotificationCompat.Builder(ctx, ALARM)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("KHẨN CẤP: Phát hiện \"" + keyword + "\"")
                 .setContentText("Chạm để mở màn hình hủy hoặc dừng báo động")
@@ -122,18 +122,18 @@ public final class NotifyController {
                 .setContentIntent(fullPi)
                 .build();
 
-        manager.notify(ID_ALARM, notif);
+        manager.notify(ALARM_ID, notif);
     }
 
-    public void clearAlarm() {
+    public void clear() {
         if (manager != null) {
-            manager.cancel(ID_ALARM);
+            manager.cancel(ALARM_ID);
         }
     }
 
-    public void sms(String rawPhones, SmsCallback cb) {
-        List<String> phones = parsePhones(rawPhones);
-        if (phones.isEmpty()) {
+    public void sms(String raw, Callback cb) {
+        List<String> list = phones(raw);
+        if (list.isEmpty()) {
             if (cb != null) {
                 cb.done(false, "Chưa cài số điện thoại SOS");
             }
@@ -147,11 +147,11 @@ public final class NotifyController {
             return;
         }
 
-        locate(loc -> sendAll(phones, loc, cb));
+        locate(loc -> send(list, loc, cb));
     }
 
     @SuppressLint("MissingPermission")
-    private void locate(LocationResult cb) {
+    private void locate(Locate cb) {
         boolean fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
         boolean coarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -159,14 +159,14 @@ public final class NotifyController {
         LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
 
         if ((!fine && !coarse) || lm == null) {
-            cb.onLocation(null);
+            cb.hit(null);
             return;
         }
 
-        Location best = latestKnown(lm);
+        Location best = latest(lm);
         long now = System.currentTimeMillis();
-        if (best != null && (now - best.getTime()) <= MAX_LOC_AGE_MS) {
-            cb.onLocation(best);
+        if (best != null && (now - best.getTime()) <= AGE) {
+            cb.hit(best);
             return;
         }
 
@@ -175,7 +175,7 @@ public final class NotifyController {
                 : (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
                 ? LocationManager.NETWORK_PROVIDER : null);
         if (provider == null) {
-            cb.onLocation(best);
+            cb.hit(best);
             return;
         }
 
@@ -186,10 +186,10 @@ public final class NotifyController {
             if (!settled[0]) {
                 settled[0] = true;
                 signal.cancel();
-                cb.onLocation(best);
+                cb.hit(best);
             }
         };
-        handler.postDelayed(timeout, LOC_TIMEOUT_MS);
+        handler.postDelayed(timeout, TIMEOUT);
 
         try {
             LocationManagerCompat.getCurrentLocation(
@@ -201,7 +201,7 @@ public final class NotifyController {
                         if (!settled[0]) {
                             settled[0] = true;
                             handler.removeCallbacks(timeout);
-                            cb.onLocation(fresh != null ? fresh : best);
+                            cb.hit(fresh != null ? fresh : best);
                         }
                     }
             );
@@ -209,15 +209,15 @@ public final class NotifyController {
             if (!settled[0]) {
                 settled[0] = true;
                 handler.removeCallbacks(timeout);
-                cb.onLocation(best);
+                cb.hit(best);
             }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private Location latestKnown(LocationManager lm) {
-        Location gps = safeLastKnown(lm, LocationManager.GPS_PROVIDER);
-        Location net = safeLastKnown(lm, LocationManager.NETWORK_PROVIDER);
+    private Location latest(LocationManager lm) {
+        Location gps = known(lm, LocationManager.GPS_PROVIDER);
+        Location net = known(lm, LocationManager.NETWORK_PROVIDER);
         if (gps == null) {
             return net;
         }
@@ -228,7 +228,7 @@ public final class NotifyController {
     }
 
     @SuppressLint("MissingPermission")
-    private Location safeLastKnown(LocationManager lm, String provider) {
+    private Location known(LocationManager lm, String provider) {
         try {
             return lm.getLastKnownLocation(provider);
         } catch (Exception ignored) {
@@ -236,7 +236,7 @@ public final class NotifyController {
         }
     }
 
-    private void sendAll(List<String> phones, Location loc, SmsCallback cb) {
+    private void send(List<String> list, Location loc, Callback cb) {
         String body;
         if (loc != null) {
             body = String.format(
@@ -246,7 +246,7 @@ public final class NotifyController {
                     loc.getLongitude()
             );
         } else {
-            body = "KHẨN CẤP! Max-Tac phát hiện tín hiệu cầu cứu! (Chưa lấy được tọa độ GPS)";
+            body = "KHẨN CẤP! Max-Tac phát hiện tín hiệu cầu cứu!";
         }
 
         try {
@@ -260,11 +260,11 @@ public final class NotifyController {
                 return;
             }
             ArrayList<String> parts = sms.divideMessage(body);
-            for (String phone : phones) {
+            for (String phone : list) {
                 sms.sendMultipartTextMessage(phone, null, parts, null, null);
             }
             if (cb != null) {
-                cb.done(true, "Đã gửi SMS SOS tới " + phones.size() + " số"
+                cb.done(true, "Đã gửi SMS SOS tới " + list.size() + " số"
                         + (loc != null ? " (kèm GPS)" : " (chưa có GPS)"));
             }
         } catch (Exception err) {
@@ -274,7 +274,7 @@ public final class NotifyController {
         }
     }
 
-    private static List<String> parsePhones(String raw) {
+    private static List<String> phones(String raw) {
         List<String> list = new ArrayList<>();
         if (raw == null || raw.trim().isEmpty()) {
             return list;
@@ -289,7 +289,7 @@ public final class NotifyController {
         return list;
     }
 
-    private interface LocationResult {
-        void onLocation(Location loc);
+    private interface Locate {
+        void hit(Location loc);
     }
 }

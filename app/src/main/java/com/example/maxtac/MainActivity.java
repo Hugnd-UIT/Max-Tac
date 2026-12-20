@@ -37,75 +37,74 @@ import com.example.maxtac.services.GuardianService;
 import com.example.maxtac.services.WidgetService;
 import com.example.maxtac.utils.Keyword;
 import com.example.maxtac.utils.Prefs;
-import com.example.maxtac.utils.Vosk;
+import com.example.maxtac.utils.Sherpa;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.switchmaterial.SwitchMaterial;
-
-import org.vosk.Model;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class MainActivity extends AppCompatActivity {
 
-    public static final String EXTRA_ASK_MIC = "ask_mic";
+    public static final String ASK = "ask_mic";
 
     private Prefs prefs;
     private RecordController tester;
 
-    private RelativeLayout statusPill;
-    private ImageView statusDot;
-    private TextView statusBadgeText;
+    private RelativeLayout pill;
+    private ImageView dot;
+    private TextView badge;
 
-    private RelativeLayout toggleBtn;
-    private TextView toggleLabel;
-    private TextView heroStatus;
+    private RelativeLayout toggle;
+    private TextView label;
+    private TextView hero;
 
-    private EditText keyInput;
-    private MaterialButton testBtn;
-    private View testResultRow;
-    private ImageView testResultIcon;
-    private TextView testResultText;
+    private EditText inputKey;
+    private MaterialButton test;
+    private View row;
+    private ImageView icon;
+    private TextView result;
 
-    private SwitchMaterial smsSwitch;
-    private EditText phoneInput;
-    private ScrollView mainScroll;
+    private SwitchMaterial sms;
+    private EditText inputPhone;
+    private ScrollView scroll;
 
     private boolean testing;
-    private boolean pendingArm;
-    private long permAskedAt;
+    private boolean pending;
+    private long asked;
 
-    private final ActivityResultLauncher<String[]> permLauncher =
+    private final ActivityResultLauncher<String[]> launcher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), res -> {
-                if (hasMicPermission()) {
-                    if (pendingArm) {
-                        pendingArm = false;
+                if (allowed()) {
+                    if (pending) {
+                        pending = false;
                         GuardianService.start(this);
                     }
                 } else {
-                    long elapsed = System.currentTimeMillis() - permAskedAt;
-                    boolean canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(
+                    long elapsed = System.currentTimeMillis() - asked;
+                    boolean rationale = ActivityCompat.shouldShowRequestPermissionRationale(
                             this, Manifest.permission.RECORD_AUDIO);
-                    if (elapsed <= 350L && !canAskAgain) {
-                        showMicSettingsDialog();
+                    if (elapsed <= 350L && !rationale) {
+                        dialog();
                     } else {
-                        pendingArm = false;
+                        pending = false;
                         Toast.makeText(this, "Cần quyền Micro để bật Max Tac", Toast.LENGTH_SHORT).show();
                     }
                 }
             });
 
-    private final BroadcastReceiver stateReceiver = new BroadcastReceiver() {
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context ctx, Intent intent) {
             if (intent == null) {
                 return;
             }
             String action = intent.getAction();
-            if (GuardianService.ACTION_STATE.equals(action)) {
-                boolean armed = intent.getBooleanExtra(GuardianService.EXTRA_ARMED, false);
-                String status = intent.getStringExtra(GuardianService.EXTRA_STATUS);
-                renderArmed(armed, status);
+            if (GuardianService.STATE.equals(action)) {
+                boolean armed = intent.getBooleanExtra(GuardianService.ARMED, false);
+                String status = intent.getStringExtra(GuardianService.STATUS);
+                render(armed, status);
             }
         }
     };
@@ -114,10 +113,10 @@ public final class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         EdgeToEdge.enable(this);
-        WindowInsetsControllerCompat barsController =
+        WindowInsetsControllerCompat ctrl =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        barsController.setAppearanceLightStatusBars(true);
-        barsController.setAppearanceLightNavigationBars(true);
+        ctrl.setAppearanceLightStatusBars(true);
+        ctrl.setAppearanceLightNavigationBars(true);
         setContentView(R.layout.activity_main);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets bars = insets.getInsets(
@@ -128,83 +127,83 @@ public final class MainActivity extends AppCompatActivity {
         });
 
         prefs = new Prefs(this);
-        bindViews();
-        bindEvents();
-        loadValues();
-        initTester();
-        handleAskMic(getIntent());
+        views();
+        events();
+        load();
+        setup();
+        ask(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleAskMic(intent);
+        ask(intent);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingArm && hasMicPermission()) {
-            pendingArm = false;
+        if (pending && allowed()) {
+            pending = false;
             GuardianService.start(this);
         }
-        renderArmed(GuardianService.running(), null);
+        render(GuardianService.running(), null);
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         IntentFilter filter = new IntentFilter();
-        filter.addAction(GuardianService.ACTION_STATE);
-        ContextCompat.registerReceiver(this, stateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
-        renderArmed(GuardianService.running(), null);
+        filter.addAction(GuardianService.STATE);
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        render(GuardianService.running(), null);
     }
 
     @Override
     protected void onStop() {
-        unregisterReceiver(stateReceiver);
-        stopTest();
+        unregisterReceiver(receiver);
+        halt();
         super.onStop();
     }
 
-    private void bindViews() {
-        mainScroll = findViewById(R.id.main);
-        statusPill = findViewById(R.id.statusPill);
-        statusDot = findViewById(R.id.statusDot);
-        statusBadgeText = findViewById(R.id.statusBadgeText);
+    private void views() {
+        scroll = findViewById(R.id.main);
+        pill = findViewById(R.id.statusPill);
+        dot = findViewById(R.id.statusDot);
+        badge = findViewById(R.id.statusBadgeText);
 
-        toggleBtn = findViewById(R.id.toggleBtn);
-        toggleLabel = findViewById(R.id.toggleLabel);
-        heroStatus = findViewById(R.id.heroStatus);
+        toggle = findViewById(R.id.toggleBtn);
+        label = findViewById(R.id.toggleLabel);
+        hero = findViewById(R.id.heroStatus);
 
-        keyInput = findViewById(R.id.keyInput);
-        testBtn = findViewById(R.id.testBtn);
-        testResultRow = findViewById(R.id.testResultRow);
-        testResultIcon = findViewById(R.id.testResultIcon);
-        testResultText = findViewById(R.id.testResultText);
+        inputKey = findViewById(R.id.keyInput);
+        test = findViewById(R.id.testBtn);
+        row = findViewById(R.id.testResultRow);
+        icon = findViewById(R.id.testResultIcon);
+        result = findViewById(R.id.testResultText);
 
-        smsSwitch = findViewById(R.id.smsSwitch);
-        phoneInput = findViewById(R.id.phoneInput);
+        sms = findViewById(R.id.smsSwitch);
+        inputPhone = findViewById(R.id.phoneInput);
     }
 
-    private void bindEvents() {
-        toggleBtn.setOnClickListener(v -> toggleGuardian());
+    private void events() {
+        toggle.setOnClickListener(v -> arm());
 
-        findViewById(R.id.saveKeyBtn).setOnClickListener(v -> saveKeyword());
-        testBtn.setOnClickListener(v -> toggleTest());
+        findViewById(R.id.saveKeyBtn).setOnClickListener(v -> save());
+        test.setOnClickListener(v -> probe());
 
-        smsSwitch.setOnCheckedChangeListener((btn, checked) -> {
+        sms.setOnCheckedChangeListener((btn, checked) -> {
             prefs.sms(checked);
             WidgetService.refresh(this);
         });
 
         findViewById(R.id.savePhoneBtn).setOnClickListener(v -> {
-            String phone = phoneInput.getText().toString().trim();
+            String phone = inputPhone.getText().toString().trim();
             prefs.phone(phone);
             WidgetService.refresh(this);
             if (!phone.isEmpty()) {
-                requestAllPermissions(true);
+                request();
             }
             Toast.makeText(
                     this,
@@ -213,22 +212,22 @@ public final class MainActivity extends AppCompatActivity {
             ).show();
         });
 
-        phoneInput.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus && mainScroll != null && mainScroll.getChildCount() > 0) {
-                mainScroll.postDelayed(() ->
-                        mainScroll.smoothScrollTo(0, mainScroll.getChildAt(0).getHeight()), 240L);
+        inputPhone.setOnFocusChangeListener((v, focused) -> {
+            if (focused && scroll != null && scroll.getChildCount() > 0) {
+                scroll.postDelayed(() ->
+                        scroll.smoothScrollTo(0, scroll.getChildAt(0).getHeight()), 240L);
             }
         });
     }
 
-    private void loadValues() {
-        keyInput.setText(prefs.rawKeyword());
-        phoneInput.setText(prefs.phone());
-        smsSwitch.setChecked(prefs.sms());
-        renderArmed(GuardianService.running(), null);
+    private void load() {
+        inputKey.setText(prefs.raw());
+        inputPhone.setText(prefs.phone());
+        sms.setChecked(prefs.sms());
+        render(GuardianService.running(), null);
     }
 
-    private void initTester() {
+    private void setup() {
         tester = new RecordController(this, new RecordController.Listener() {
             @Override
             public void level(float db) {
@@ -237,53 +236,53 @@ public final class MainActivity extends AppCompatActivity {
             @Override
             public void hear(String text) {
                 runOnUiThread(() -> {
-                    testResultIcon.setImageResource(R.drawable.ic_mic);
-                    testResultIcon.setImageTintList(
+                    icon.setImageResource(R.drawable.ic_mic);
+                    icon.setImageTintList(
                             ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, R.color.accent_blue))
                     );
-                    testResultText.setText("Nghe được: " + text);
-                    testResultText.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.text_primary));
+                    result.setText("Nghe được: " + text);
+                    result.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.text_primary));
                 });
             }
 
             @Override
             public void hit(String word) {
                 runOnUiThread(() -> {
-                    testResultIcon.setImageResource(R.drawable.ic_check);
-                    testResultIcon.setImageTintList(
+                    icon.setImageResource(R.drawable.ic_check);
+                    icon.setImageTintList(
                             ColorStateList.valueOf(ContextCompat.getColor(MainActivity.this, R.color.armed_green_dark))
                     );
-                    testResultText.setText("Nhận chuẩn mật mã: " + word);
-                    testResultText.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.armed_green_dark));
+                    result.setText("Nhận đúng từ khóa: " + word);
+                    result.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.armed_green_dark));
                 });
             }
 
             @Override
             public void error(String msg) {
                 runOnUiThread(() -> {
-                    stopTest();
-                    testResultText.setText(msg);
+                    halt();
+                    result.setText(msg);
                 });
             }
         });
     }
 
-    private void toggleGuardian() {
-        stopTest();
+    private void arm() {
+        halt();
         if (GuardianService.running()) {
             GuardianService.stop(this);
             return;
         }
-        if (!hasMicPermission()) {
-            pendingArm = true;
-            requestAllPermissions(true);
+        if (!allowed()) {
+            pending = true;
+            request();
             return;
         }
         GuardianService.start(this);
     }
 
-    private void saveKeyword() {
-        String raw = keyInput.getText().toString().trim();
+    private void save() {
+        String raw = inputKey.getText().toString().trim();
         prefs.keyword(raw);
         GuardianService.reload(this);
         WidgetService.refresh(this);
@@ -294,104 +293,104 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void toggleTest() {
+    private void probe() {
         if (testing) {
-            stopTest();
+            halt();
             return;
         }
         if (GuardianService.running()) {
             GuardianService.stop(this);
         }
-        if (!hasMicPermission()) {
-            requestAllPermissions(false);
+        if (!allowed()) {
+            request();
             return;
         }
-        saveKeyword();
+        save();
         testing = true;
-        testBtn.setText("Dừng test");
-        testResultRow.setVisibility(View.VISIBLE);
-        testResultIcon.setImageResource(R.drawable.ic_mic);
-        testResultIcon.setImageTintList(
+        test.setText("Dừng test");
+        row.setVisibility(View.VISIBLE);
+        icon.setImageResource(R.drawable.ic_mic);
+        icon.setImageTintList(
                 ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_blue))
         );
-        testResultText.setText("Đang tải AI để nghe thử...");
-        testResultText.setTextColor(ContextCompat.getColor(this, R.color.accent_blue));
+        result.setText("Đang tải AI để nghe thử...");
+        result.setTextColor(ContextCompat.getColor(this, R.color.accent_blue));
 
-        Vosk.load(this, new Vosk.Callback() {
+        Sherpa.load(this, new Sherpa.Callback() {
             @Override
-            public void ready(Model model) {
+            public void ready(OfflineRecognizer engine) {
                 runOnUiThread(() -> {
                     if (!testing) {
                         if (!GuardianService.running()) {
-                            Vosk.release();
+                            Sherpa.release();
                         }
                         return;
                     }
-                    testResultText.setText("Hãy nói to: " + prefs.keyword());
-                    tester.start(model, Keyword.split(prefs.keyword()), prefs.threshold(), true);
+                    result.setText("Hãy nói to: " + prefs.keyword());
+                    tester.start(engine, Keyword.split(prefs.keyword()), prefs.threshold(), true);
                 });
             }
 
             @Override
             public void fail(Exception err) {
                 runOnUiThread(() -> {
-                    stopTest();
-                    testResultText.setText("Lỗi tải AI: " + err.getMessage());
+                    halt();
+                    result.setText("Lỗi tải AI: " + err.getMessage());
                 });
             }
         });
     }
 
-    private void stopTest() {
+    private void halt() {
         testing = false;
         if (tester != null) {
             tester.stop();
         }
         if (!GuardianService.running()) {
-            Vosk.release();
+            Sherpa.release();
         }
-        if (testBtn != null) {
-            testBtn.setText("Test từ khóa");
+        if (test != null) {
+            test.setText("Test từ khóa");
         }
     }
 
-    private void renderArmed(boolean armed, String customStatus) {
+    private void render(boolean armed, String status) {
         if (armed) {
-            statusPill.setBackgroundResource(R.drawable.bg_pill_status_armed);
-            statusDot.setImageResource(R.drawable.dot_armed);
-            statusBadgeText.setText("ĐANG HOẠT ĐỘNG");
-            statusBadgeText.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
+            pill.setBackgroundResource(R.drawable.bg_pill_status_armed);
+            dot.setImageResource(R.drawable.dot_armed);
+            badge.setText("ĐANG HOẠT ĐỘNG");
+            badge.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
 
-            toggleBtn.setBackgroundResource(R.drawable.bg_hero_armed);
-            toggleLabel.setText("TẮT MAX TAC");
-            heroStatus.setText(customStatus != null ? customStatus : "Đang canh mật mã: " + prefs.keyword());
-            heroStatus.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
+            toggle.setBackgroundResource(R.drawable.bg_hero_armed);
+            label.setText("TẮT MAX TAC");
+            hero.setText(status != null ? status : "Đang canh mật mã: " + prefs.keyword());
+            hero.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
         } else {
-            statusPill.setBackgroundResource(R.drawable.bg_pill_status_idle);
-            statusDot.setImageResource(R.drawable.dot_idle);
-            statusBadgeText.setText("KHÔNG HOẠT ĐỘNG");
-            statusBadgeText.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            pill.setBackgroundResource(R.drawable.bg_pill_status_idle);
+            dot.setImageResource(R.drawable.dot_idle);
+            badge.setText("KHÔNG HOẠT ĐỘNG");
+            badge.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
 
-            toggleBtn.setBackgroundResource(R.drawable.bg_hero_idle);
-            toggleLabel.setText("BẬT MAX TAC");
-            heroStatus.setText(customStatus != null ? customStatus : "Chạm nút để kích hoạt Max Tac");
-            heroStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            toggle.setBackgroundResource(R.drawable.bg_hero_idle);
+            label.setText("BẬT MAX TAC");
+            hero.setText(status != null ? status : "Chạm nút để kích hoạt Max Tac");
+            hero.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         }
     }
 
-    private boolean hasMicPermission() {
+    private boolean allowed() {
         return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void handleAskMic(Intent intent) {
-        if (intent != null && intent.getBooleanExtra(EXTRA_ASK_MIC, false) && !hasMicPermission()) {
-            pendingArm = true;
-            requestAllPermissions(true);
+    private void ask(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(ASK, false) && !allowed()) {
+            pending = true;
+            request();
         }
     }
 
-    private void requestAllPermissions(boolean forArm) {
+    private void request() {
         List<String> need = new ArrayList<>();
         String[] perms = new String[]{
                 Manifest.permission.RECORD_AUDIO,
@@ -411,12 +410,12 @@ public final class MainActivity extends AppCompatActivity {
         }
 
         if (!need.isEmpty()) {
-            permAskedAt = System.currentTimeMillis();
-            permLauncher.launch(need.toArray(new String[0]));
+            asked = System.currentTimeMillis();
+            launcher.launch(need.toArray(new String[0]));
         }
     }
 
-    private void showMicSettingsDialog() {
+    private void dialog() {
         new AlertDialog.Builder(this)
                 .setTitle("Cần quyền Micro")
                 .setMessage("Bạn đã tắt quyền Micro trước đó. Hãy vào Cài đặt -> Quyền -> Micro để bật lại rồi mới kích hoạt được Max Tac.")
@@ -425,7 +424,7 @@ public final class MainActivity extends AppCompatActivity {
                     intent.setData(Uri.fromParts("package", getPackageName(), null));
                     startActivity(intent);
                 })
-                .setNegativeButton("Đóng", (d, w) -> pendingArm = false)
+                .setNegativeButton("Đóng", (d, w) -> pending = false)
                 .show();
     }
 }

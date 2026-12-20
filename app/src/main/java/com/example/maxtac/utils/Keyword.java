@@ -34,14 +34,14 @@ public final class Keyword {
             return "";
         }
         String nfd = Normalizer.normalize(cleaned, Normalizer.Form.NFD);
-        String noMarks = MARKS.matcher(nfd).replaceAll("");
-        return noMarks.replace('đ', 'd');
+        String stripped = MARKS.matcher(nfd).replaceAll("");
+        return stripped.replace('đ', 'd');
     }
 
     public static List<String> split(String raw) {
         List<String> list = new ArrayList<>();
         if (raw == null || raw.trim().isEmpty()) {
-            list.add(Prefs.DEFAULT_KEYWORD);
+            list.add(Prefs.FALLBACK);
             return list;
         }
         String[] parts = raw.split("[,;\\n]+");
@@ -52,7 +52,7 @@ public final class Keyword {
             }
         }
         if (list.isEmpty()) {
-            list.add(Prefs.DEFAULT_KEYWORD);
+            list.add(Prefs.FALLBACK);
         }
         return list;
     }
@@ -69,37 +69,40 @@ public final class Keyword {
         return arr.toString();
     }
 
-    public static String extract(String json) {
-        if (json == null || json.trim().isEmpty()) {
+    public static String extract(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
             return "";
         }
-        try {
-            JSONObject obj = new JSONObject(json);
-            if (obj.has("text")) {
-                return clean(obj.optString("text", ""));
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("{")) {
+            try {
+                JSONObject obj = new JSONObject(trimmed);
+                if (obj.has("text")) {
+                    return clean(obj.optString("text", ""));
+                }
+                if (obj.has("partial")) {
+                    return clean(obj.optString("partial", ""));
+                }
+            } catch (Exception ignored) {
             }
-            if (obj.has("partial")) {
-                return clean(obj.optString("partial", ""));
-            }
-        } catch (Exception ignored) {
         }
-        return "";
+        return clean(trimmed);
     }
 
-    public static String match(String json, List<String> words) {
-        String text = extract(json);
+    public static String match(String raw, List<String> words) {
+        String text = extract(raw);
         if (text.isEmpty() || "[unk]".equals(text)) {
             return null;
         }
-        String padded = " " + text + " ";
-        String flatPadded = " " + flat(text) + " ";
+        String pad = " " + text + " ";
+        String padFlat = " " + flat(text) + " ";
         for (String word : words) {
             String item = clean(word);
             if (item.isEmpty()) {
                 continue;
             }
-            if (padded.contains(" " + item + " ")
-                    || flatPadded.contains(" " + flat(item) + " ")) {
+            if (pad.contains(" " + item + " ")
+                    || padFlat.contains(" " + flat(item) + " ")) {
                 return item;
             }
         }

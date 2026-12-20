@@ -22,27 +22,26 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.example.maxtac.controllers.AlarmController;
 import com.example.maxtac.controllers.NotifyController;
-import com.example.maxtac.services.GuardianService;
 import com.example.maxtac.services.WidgetService;
 import com.example.maxtac.utils.Prefs;
 import com.google.android.material.button.MaterialButton;
 
 public final class AlarmActivity extends AppCompatActivity {
 
-    public static final String EXTRA_WORD = "word";
-    public static final String ACTION_STOP_ALARM = "com.example.maxtac.ACTION_STOP_ALARM";
+    public static final String WORD = "word";
+    public static final String STOP = "com.example.maxtac.ACTION_STOP_ALARM";
 
-    private TextView infoView;
+    private TextView info;
     private Prefs prefs;
     private AlarmController alarm;
     private NotifyController notify;
-    private boolean receiverRegistered;
+    private boolean registered;
 
-    private final BroadcastReceiver stopReceiver = new BroadcastReceiver() {
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context ctx, Intent intent) {
-            if (intent != null && ACTION_STOP_ALARM.equals(intent.getAction())) {
-                stopAndClose(false);
+            if (intent != null && STOP.equals(intent.getAction())) {
+                close();
             }
         }
     };
@@ -51,11 +50,11 @@ public final class AlarmActivity extends AppCompatActivity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         EdgeToEdge.enable(this);
-        WindowInsetsControllerCompat barsCtrl =
+        WindowInsetsControllerCompat ctrl =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        barsCtrl.setAppearanceLightStatusBars(true);
-        barsCtrl.setAppearanceLightNavigationBars(true);
-        prepareWindow();
+        ctrl.setAppearanceLightStatusBars(true);
+        ctrl.setAppearanceLightNavigationBars(true);
+        window();
         setContentView(R.layout.activity_alarm);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.alarmRoot), (v, insets) -> {
@@ -64,26 +63,26 @@ public final class AlarmActivity extends AppCompatActivity {
             return insets;
         });
 
-        infoView = findViewById(R.id.alarmInfo);
-        MaterialButton actionBtn = findViewById(R.id.alarmActionBtn);
+        info = findViewById(R.id.alarmInfo);
+        MaterialButton action = findViewById(R.id.alarmActionBtn);
 
         prefs = new Prefs(this);
         alarm = new AlarmController(this);
         notify = new NotifyController(this);
 
-        actionBtn.setOnClickListener(v -> stopAndClose(true));
+        action.setOnClickListener(v -> close());
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                stopAndClose(true);
+                close();
             }
         });
 
-        IntentFilter filter = new IntentFilter(ACTION_STOP_ALARM);
-        ContextCompat.registerReceiver(this, stopReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
-        receiverRegistered = true;
+        IntentFilter filter = new IntentFilter(STOP);
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        registered = true;
 
-        fireAlarm();
+        fire();
     }
 
     @Override
@@ -94,42 +93,39 @@ public final class AlarmActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (receiverRegistered) {
-            unregisterReceiver(stopReceiver);
-            receiverRegistered = false;
+        if (registered) {
+            unregisterReceiver(receiver);
+            registered = false;
         }
         alarm.stop();
-        notify.clearAlarm();
+        notify.clear();
         WidgetService.refresh(this);
         super.onDestroy();
     }
 
-    private void fireAlarm() {
-        alarm.start(() -> runOnUiThread(() -> stopAndClose(true)));
+    private void fire() {
+        alarm.start(() -> runOnUiThread(this::close));
         WidgetService.refresh(this);
 
         if (prefs.sms() && !prefs.phone().isEmpty()) {
-            infoView.setVisibility(View.VISIBLE);
-            infoView.setText("Đang gửi vị trí cho người thân...");
+            info.setVisibility(View.VISIBLE);
+            info.setText("Đang gửi vị trí cho người thân...");
             notify.sms(prefs.phone(), (ok, detail) ->
-                    runOnUiThread(() -> infoView.setText(detail))
+                    runOnUiThread(() -> info.setText(detail))
             );
         } else {
-            infoView.setVisibility(View.GONE);
+            info.setVisibility(View.GONE);
         }
     }
 
-    private void stopAndClose(boolean stopGuardian) {
+    private void close() {
         alarm.stop();
-        notify.clearAlarm();
-        if (stopGuardian) {
-            GuardianService.stop(this);
-        }
+        notify.clear();
         WidgetService.refresh(this);
         finish();
     }
 
-    private void prepareWindow() {
+    private void window() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);

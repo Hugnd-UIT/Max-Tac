@@ -11,10 +11,8 @@ import android.media.MediaRecorder;
 import androidx.core.content.ContextCompat;
 
 import com.example.maxtac.utils.Keyword;
-import com.example.maxtac.utils.Vosk;
-
-import org.vosk.Model;
-import org.vosk.Recognizer;
+import com.example.maxtac.utils.Sherpa;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,13 +20,12 @@ import java.util.List;
 
 public final class RecordController {
 
-    private static final int FRAME_SAMPLES = 800;
-    private static final int RING_FRAMES = 24;
-    private static final int WINDOW_FRAMES = 50;
-    private static final int MAX_WINDOW_FRAMES = 80;
-    private static final int LOUD_STREAK = 1;
-    private static final long COOLDOWN_MS = 3000L;
-    private static final float TEST_GATE_DB = -50.0f;
+    private static final int SAMPLES = 800;
+    private static final int PRE = 16;
+    private static final int QUIET = 7;
+    private static final int MAX = 44;
+    private static final long COOLDOWN = 3000L;
+    private static final float TEST_DB = -48.0f;
 
     public interface Listener {
         void level(float db);
@@ -41,9 +38,8 @@ public final class RecordController {
     private final Listener listener;
 
     private volatile boolean active;
-    private volatile float gateDb = -32.0f;
+    private volatile float floor = -32.0f;
     private volatile List<String> targets = new ArrayList<>();
-    private volatile boolean dirty;
     private Thread worker;
 
     public RecordController(Context ctx, Listener listener) {
@@ -56,15 +52,14 @@ public final class RecordController {
     }
 
     public void gate(float db) {
-        this.gateDb = db;
+        this.floor = db;
     }
 
     public void words(List<String> list) {
         this.targets = list == null ? new ArrayList<>() : new ArrayList<>(list);
-        this.dirty = true;
     }
 
-    public synchronized void start(Model model, List<String> list, float db, boolean testMode) {
+    public synchronized void start(OfflineRecognizer engine, List<String> list, float db, boolean test) {
         if (active) {
             return;
         }
@@ -76,11 +71,10 @@ public final class RecordController {
             return;
         }
         this.targets = list == null ? new ArrayList<>() : new ArrayList<>(list);
-        this.gateDb = db;
-        this.dirty = false;
+        this.floor = db;
         this.active = true;
 
-        worker = new Thread(() -> loop(model, testMode), "maxtac-record");
+        worker = new Thread(() -> loop(engine, test), "maxtac-record");
         worker.start();
     }
 
@@ -98,8 +92,8 @@ public final class RecordController {
         }
     }
 
-    private void loop(Model model, boolean testMode) {
-        AudioRecord mic = openMic();
+    private void loop(OfflineRecognizer engine, boolean test) {
+        AudioRecord mic = mic();
         if (mic == null) {
             active = false;
             if (listener != null) {
@@ -108,33 +102,28 @@ public final class RecordController {
             return;
         }
 
-        Recognizer rec = null;
         try {
-            rec = Vosk.recognizer(model, targets, false);
             mic.startRecording();
 
-            short[] frame = new short[FRAME_SAMPLES];
-            byte[] bytes = new byte[FRAME_SAMPLES * 2];
-            short[][] ring = new short[RING_FRAMES][FRAME_SAMPLES];
-            int ringHead = 0;
-            int ringSize = 0;
+            short[] frame = new short[SAMPLES];
+            short[][] ring = new short[PRE][SAMPLES];
+            int head = 0;
+            int size = 0;
 
-            int streak = 0;
-            int window = 0;
-            int totalActive = 0;
-            long lastHit = 0L;
-            String lastPartial = "";
+            short[][] capture = new short[PRE + MAX][SAMPLES];
+            int captured = 0;
+            int voiced = 0;
+            int quiet = 0;
+            boolean recording = false;
+            long last = 0L;
 
             while (active && !Thread.currentThread().isInterrupted()) {
-                if (dirty) {
-                    dirty = false;
-                    rec.close();
-                    rec = Vosk.recognizer(model, targets, false);
-                }
-
-                int read = mic.read(frame, 0, FRAME_SAMPLES);
+                int read = mic.read(frame, 0, SAMPLES);
                 if (read <= 0) {
                     continue;
+                }
+                if (read < SAMPLES) {
+                    Arrays.fill(frame, read, SAMPLES, (short) 0);
                 }
 
                 float db = dbfs(frame, read);
@@ -142,89 +131,55 @@ public final class RecordController {
                     listener.level(db);
                 }
 
-                float threshold = testMode ? TEST_GATE_DB : gateDb;
-                int needStreak = testMode ? 1 : LOUD_STREAK;
+                float threshold = test ? TEST_DB : floor;
+                float sustain = threshold - 4.0f;
 
-                if (window == 0) {
-                    System.arraycopy(frame, 0, ring[ringHead], 0, read);
-                    if (read < FRAME_SAMPLES) {
-                        Arrays.fill(ring[ringHead], read, FRAME_SAMPLES, (short) 0);
-                    }
-                    ringHead = (ringHead + 1) % RING_FRAMES;
-                    if (ringSize < RING_FRAMES) {
-                        ringSize++;
-                    }
-
-                    if (db >= threshold) {
-                        streak++;
-                    } else {
-                        streak = 0;
+                if (!recording) {
+                    System.arraycopy(frame, 0, ring[head], 0, SAMPLES);
+                    head = (head + 1) % PRE;
+                    if (size < PRE) {
+                        size++;
                     }
 
                     long now = System.currentTimeMillis();
-                    if (streak >= needStreak && (testMode || (now - lastHit) >= COOLDOWN_MS)) {
-                        rec.reset();
-                        lastPartial = "";
-                        int startIdx = (ringHead - ringSize + RING_FRAMES) % RING_FRAMES;
-                        for (int i = 0; i < ringSize; i++) {
-                            int idx = (startIdx + i) % RING_FRAMES;
-                            toBoostedBytes(ring[idx], FRAME_SAMPLES, bytes);
-                            rec.acceptWaveForm(bytes, FRAME_SAMPLES * 2);
+                    if (db >= threshold && (test || (now - last) >= COOLDOWN)) {
+                        recording = true;
+                        captured = 0;
+                        voiced = 0;
+                        quiet = 0;
+
+                        int start = (head - size + PRE) % PRE;
+                        for (int i = 0; i < size; i++) {
+                            int idx = (start + i) % PRE;
+                            System.arraycopy(ring[idx], 0, capture[captured++], 0, SAMPLES);
                         }
-                        window = WINDOW_FRAMES;
-                        totalActive = 0;
-                        ringSize = 0;
-                        streak = 0;
+                        size = 0;
                     }
                 } else {
-                    toBoostedBytes(frame, read, bytes);
-                    boolean done = rec.acceptWaveForm(bytes, read * 2);
-                    totalActive++;
+                    System.arraycopy(frame, 0, capture[captured++], 0, SAMPLES);
+                    voiced++;
 
-                    if (db >= threshold && totalActive < MAX_WINDOW_FRAMES) {
-                        window = Math.max(window, 15);
+                    if (db >= sustain) {
+                        quiet = 0;
                     } else {
-                        window--;
+                        quiet++;
                     }
 
-                    String matched = null;
-                    if (done) {
-                        String json = rec.getResult();
-                        emitHeard(json);
-                        matched = Keyword.match(json, targets);
-                    } else {
-                        String partialJson = rec.getPartialResult();
-                        String partialText = Keyword.extract(partialJson);
-                        if (!partialText.isEmpty() && !partialText.equals(lastPartial)) {
-                            lastPartial = partialText;
-                            if (listener != null) {
-                                listener.hear(partialText);
-                            }
-                        }
-                        matched = Keyword.match(partialJson, targets);
-                    }
+                    if (quiet >= QUIET || voiced >= MAX) {
+                        float[] samples = normalize(capture, captured);
+                        recording = false;
+                        captured = 0;
 
-                    if (matched != null) {
-                        lastHit = System.currentTimeMillis();
-                        window = 0;
-                        totalActive = 0;
-                        streak = 0;
-                        rec.reset();
-                        if (listener != null) {
-                            listener.hit(matched);
+                        String raw = Sherpa.decode(engine, samples);
+                        String text = Keyword.clean(raw);
+                        if (!text.isEmpty() && listener != null) {
+                            listener.hear(text);
                         }
-                    } else if (window == 0 || totalActive >= MAX_WINDOW_FRAMES) {
-                        String finalJson = rec.getFinalResult();
-                        emitHeard(finalJson);
-                        String finalHit = Keyword.match(finalJson, targets);
-                        window = 0;
-                        totalActive = 0;
-                        streak = 0;
-                        rec.reset();
-                        if (finalHit != null) {
-                            lastHit = System.currentTimeMillis();
+                        String matched = Keyword.match(text, targets);
+                        if (matched != null) {
+                            last = System.currentTimeMillis();
                             if (listener != null) {
-                                listener.hit(finalHit);
+                                listener.hit(matched);
                             }
                         }
                     }
@@ -236,12 +191,6 @@ public final class RecordController {
             }
         } finally {
             active = false;
-            if (rec != null) {
-                try {
-                    rec.close();
-                } catch (Exception ignored) {
-                }
-            }
             try {
                 if (mic.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
                     mic.stop();
@@ -252,27 +201,17 @@ public final class RecordController {
         }
     }
 
-    private void emitHeard(String json) {
-        if (listener == null) {
-            return;
-        }
-        String text = Keyword.extract(json);
-        if (!text.isEmpty() && !"[unk]".equals(text)) {
-            listener.hear(text);
-        }
-    }
-
     @SuppressLint("MissingPermission")
-    private AudioRecord openMic() {
-        int minBytes = AudioRecord.getMinBufferSize(
-                Vosk.RATE,
+    private AudioRecord mic() {
+        int min = AudioRecord.getMinBufferSize(
+                Sherpa.RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT
         );
-        if (minBytes <= 0) {
+        if (min <= 0) {
             return null;
         }
-        int bufBytes = Math.max(minBytes * 2, FRAME_SAMPLES * 2 * 4);
+        int bytes = Math.max(min * 2, SAMPLES * 2 * 6);
         int[] sources = new int[]{
                 MediaRecorder.AudioSource.MIC,
                 MediaRecorder.AudioSource.VOICE_RECOGNITION
@@ -281,10 +220,10 @@ public final class RecordController {
             try {
                 AudioRecord rec = new AudioRecord(
                         src,
-                        Vosk.RATE,
+                        Sherpa.RATE,
                         AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT,
-                        bufBytes
+                        bytes
                 );
                 if (rec.getState() == AudioRecord.STATE_INITIALIZED) {
                     return rec;
@@ -294,6 +233,34 @@ public final class RecordController {
             }
         }
         return null;
+    }
+
+    private static float[] normalize(short[][] frames, int count) {
+        int total = count * SAMPLES;
+        float[] out = new float[total];
+
+        int peak = 0;
+        for (int f = 0; f < count; f++) {
+            short[] buf = frames[f];
+            for (int i = 0; i < SAMPLES; i++) {
+                int abs = Math.abs((int) buf[i]);
+                if (abs > peak) {
+                    peak = abs;
+                }
+            }
+        }
+
+        // Smooth single gain over the entire utterance so syllable envelopes stay intact
+        float gain = (peak >= 250 && peak < 14000) ? Math.min(5.0f, 20000.0f / peak) : 1.0f;
+        int pos = 0;
+        for (int f = 0; f < count; f++) {
+            short[] buf = frames[f];
+            for (int i = 0; i < SAMPLES; i++) {
+                float val = (buf[i] * gain) / 32768.0f;
+                out[pos++] = Math.max(-1.0f, Math.min(1.0f, val));
+            }
+        }
+        return out;
     }
 
     private static float dbfs(short[] pcm, int count) {
@@ -306,24 +273,6 @@ public final class RecordController {
         if (rms < 1.0) {
             return -90.0f;
         }
-        return (float) (20.0 * Math.log10(rms / 32768.0));
-    }
-
-    private static void toBoostedBytes(short[] src, int count, byte[] dst) {
-        int peak = 0;
-        for (int i = 0; i < count; i++) {
-            int abs = Math.abs((int) src[i]);
-            if (abs > peak) {
-                peak = abs;
-            }
-        }
-        float gain = (peak >= 200 && peak < 12000) ? Math.min(6.0f, 16000.0f / peak) : 1.0f;
-        for (int i = 0; i < count; i++) {
-            int scaled = Math.round(src[i] * gain);
-            short v = (short) Math.max(-32768, Math.min(32767, scaled));
-            int j = i * 2;
-            dst[j] = (byte) (v & 0xff);
-            dst[j + 1] = (byte) ((v >> 8) & 0xff);
-        }
+        return (float) (20.0 * Math.log10(rms / 32768.0f));
     }
 }

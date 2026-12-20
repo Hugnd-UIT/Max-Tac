@@ -6,16 +6,16 @@ import android.content.SharedPreferences;
 public final class Prefs {
 
     private static final String STORE = "maxtac_prefs";
-    private static final String KEY_ARMED = "armed";
-    private static final String KEY_KEYWORD = "keyword";
-    private static final String KEY_THRESHOLD = "threshold";
-    private static final String KEY_PHONE = "phone";
-    private static final String KEY_SMS = "sms";
+    private static final String ARMED = "armed";
+    private static final String KEYWORD = "keyword";
+    private static final String THRESHOLD = "threshold";
+    private static final String PHONE = "phone";
+    private static final String SMS = "sms";
 
-    public static final String DEFAULT_KEYWORD = "cứu tôi";
-    public static final float DEFAULT_DB = -32.0f;
-    public static final float MIN_DB = -40.0f;
-    public static final float MAX_DB = -4.0f;
+    public static final String FALLBACK = "cứu tôi";
+    public static final float FLOOR = -32.0f;
+    public static final float MIN = -40.0f;
+    public static final float MAX = -4.0f;
 
     private final SharedPreferences store;
 
@@ -25,55 +25,55 @@ public final class Prefs {
     }
 
     public boolean armed() {
-        return store.getBoolean(KEY_ARMED, false);
+        return store.getBoolean(ARMED, false);
     }
 
     public void armed(boolean on) {
-        store.edit().putBoolean(KEY_ARMED, on).apply();
+        store.edit().putBoolean(ARMED, on).apply();
     }
 
-    public String rawKeyword() {
-        String val = store.getString(KEY_KEYWORD, "");
+    public String raw() {
+        String val = store.getString(KEYWORD, "");
         return val == null ? "" : val.trim();
     }
 
     public String keyword() {
-        String val = store.getString(KEY_KEYWORD, DEFAULT_KEYWORD);
+        String val = store.getString(KEYWORD, FALLBACK);
         if (val == null || val.trim().isEmpty()) {
-            return DEFAULT_KEYWORD;
+            return FALLBACK;
         }
         return val.trim();
     }
 
     public void keyword(String text) {
         String val = text == null ? "" : text.trim();
-        store.edit().putString(KEY_KEYWORD, val).apply();
+        store.edit().putString(KEYWORD, val).apply();
     }
 
     public float threshold() {
-        return DEFAULT_DB;
+        return FLOOR;
     }
 
     public void threshold(float db) {
-        float val = Math.max(MIN_DB, Math.min(MAX_DB, db));
-        store.edit().putFloat(KEY_THRESHOLD, val).apply();
+        float val = Math.max(MIN, Math.min(MAX, db));
+        store.edit().putFloat(THRESHOLD, val).apply();
     }
 
     public String phone() {
-        String val = store.getString(KEY_PHONE, "");
+        String val = store.getString(PHONE, "");
         return val == null ? "" : val.trim();
     }
 
     public void phone(String num) {
         String val = num == null ? "" : num.trim();
-        store.edit().putString(KEY_PHONE, val).apply();
+        store.edit().putString(PHONE, val).apply();
     }
 
     public boolean sms() {
-        return store.getBoolean(KEY_SMS, true);
+        return store.getBoolean(SMS, true);
     }
 
     public void sms(boolean on) {
-        store.edit().putBoolean(KEY_SMS, on).apply();
+        store.edit().putBoolean(SMS, on).apply();
     }
 }

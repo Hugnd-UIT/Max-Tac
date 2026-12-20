@@ -19,7 +19,8 @@ import com.example.maxtac.controllers.NotifyController;
 
 public final class WidgetService extends AppWidgetProvider {
 
-    public static final String ACTION_WIDGET_STOP = "com.example.maxtac.ACTION_WIDGET_STOP";
+    public static final String STOP = "com.example.maxtac.ACTION_WIDGET_STOP";
+    public static final String CANCEL = "com.example.maxtac.ACTION_WIDGET_CANCEL";
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
@@ -31,15 +32,26 @@ public final class WidgetService extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
-        if (intent != null && ACTION_WIDGET_STOP.equals(intent.getAction())) {
-            AlarmController.stopAll();
-            new NotifyController(ctx).clearAlarm();
-            Intent closeAlarm = new Intent(AlarmActivity.ACTION_STOP_ALARM);
-            closeAlarm.setPackage(ctx.getPackageName());
-            ctx.sendBroadcast(closeAlarm);
+        if (intent == null) {
+            return;
+        }
+        String action = intent.getAction();
+        if (CANCEL.equals(action)) {
+            cancel(ctx);
+            refresh(ctx);
+        } else if (STOP.equals(action)) {
+            cancel(ctx);
             GuardianService.stop(ctx);
             refresh(ctx);
         }
+    }
+
+    private static void cancel(Context ctx) {
+        AlarmController.halt();
+        new NotifyController(ctx).clear();
+        Intent close = new Intent(AlarmActivity.STOP);
+        close.setPackage(ctx.getPackageName());
+        ctx.sendBroadcast(close);
     }
 
     public static void refresh(Context ctx) {
@@ -56,8 +68,8 @@ public final class WidgetService extends AppWidgetProvider {
         }
     }
 
-    private static void render(Context ctx, AppWidgetManager mgr, int widgetId) {
-        boolean ringing = AlarmController.isRinging();
+    private static void render(Context ctx, AppWidgetManager mgr, int id) {
+        boolean ringing = AlarmController.ringing();
         boolean armed = GuardianService.running() || ringing;
         int white = ContextCompat.getColor(ctx, R.color.white);
         int dark = ContextCompat.getColor(ctx, R.color.brand_dark);
@@ -85,37 +97,46 @@ public final class WidgetService extends AppWidgetProvider {
         );
 
         PendingIntent togglePi;
-        if (armed) {
-            Intent stopIntent = new Intent(ctx, WidgetService.class);
-            stopIntent.setAction(ACTION_WIDGET_STOP);
+        if (ringing) {
+            Intent intent = new Intent(ctx, WidgetService.class);
+            intent.setAction(CANCEL);
+            togglePi = PendingIntent.getBroadcast(
+                    ctx,
+                    100,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+        } else if (armed) {
+            Intent intent = new Intent(ctx, WidgetService.class);
+            intent.setAction(STOP);
             togglePi = PendingIntent.getBroadcast(
                     ctx,
                     101,
-                    stopIntent,
+                    intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
         } else {
-            Intent startIntent = new Intent(ctx, WidgetActivity.class);
-            startIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            Intent intent = new Intent(ctx, WidgetActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             togglePi = PendingIntent.getActivity(
                     ctx,
                     102,
-                    startIntent,
+                    intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
         }
         views.setOnClickPendingIntent(R.id.widgetToggle, togglePi);
 
-        Intent openIntent = new Intent(ctx, MainActivity.class);
-        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent openPi = PendingIntent.getActivity(
                 ctx,
                 103,
-                openIntent,
+                open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         views.setOnClickPendingIntent(R.id.widgetInfo, openPi);
 
-        mgr.updateAppWidget(widgetId, views);
+        mgr.updateAppWidget(id, views);
     }
 }

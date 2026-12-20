@@ -13,9 +13,9 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 public final class SplashActivity extends AppCompatActivity {
 
-    private static final long DELAY_MS = 1000L;
+    private static final long DELAY = 1000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private Runnable goTask;
+    private Runnable task;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -38,18 +38,18 @@ public final class SplashActivity extends AppCompatActivity {
                 .setDuration(400L)
                 .start();
 
-        goTask = () -> {
+        task = () -> {
             startActivity(new Intent(this, MainActivity.class));
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             finish();
         };
-        handler.postDelayed(goTask, DELAY_MS);
+        handler.postDelayed(task, DELAY);
     }
 
     @Override
     protected void onDestroy() {
-        if (goTask != null) {
-            handler.removeCallbacks(goTask);
+        if (task != null) {
+            handler.removeCallbacks(task);
         }
         super.onDestroy();
     }

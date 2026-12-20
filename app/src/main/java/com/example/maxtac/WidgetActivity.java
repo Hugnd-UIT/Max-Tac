@@ -21,7 +21,7 @@ public final class WidgetActivity extends AppCompatActivity {
             Toast.makeText(this, "Vui lòng cấp quyền Micro để bật Max Tac", Toast.LENGTH_SHORT).show();
             Intent open = new Intent(this, MainActivity.class);
             open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            open.putExtra(MainActivity.EXTRA_ASK_MIC, true);
+            open.putExtra(MainActivity.ASK, true);
             startActivity(open);
         } else {
             GuardianService.start(this);
