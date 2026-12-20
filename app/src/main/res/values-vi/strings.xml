@@ -9,8 +9,12 @@
     <string name="splash_sub">An toàn là trên hết</string>
     <string name="splash_footer">Đồng hành cùng bạn trên mọi nẻo đường</string>
 
-    <string name="greeting_title">Chào bạn!</string>
-    <string name="greeting_sub">Chúc bạn ngày mới tốt lành</string>
+    <string name="greeting_title">Xin chào bé iu!</string>
+    <string name="greeting_sub">Chúc bé buổi sáng vui vẻ</string>
+    <string name="greet_morning">Chúc bé buổi sáng vui vẻ</string>
+    <string name="greet_noon">Chúc bé buổi trưa tốt lành</string>
+    <string name="greet_afternoon">Chúc bé buổi chiều tuyệt vời</string>
+    <string name="greet_evening">Chúc bé buổi tối ấm áp</string>
     <string name="status_idle">KHÔNG HOẠT ĐỘNG</string>
     <string name="status_armed">ĐANG HOẠT ĐỘNG</string>
     <string name="btn_arm">BẬT MAX TAC</string>
@@ -57,7 +61,6 @@
     <string name="power_ok">OK</string>
     <string name="power_ask">BẬT</string>
     <string name="power_toast">Max Tac đã bật quyền chạy ngầm 24/7</string>
-    <string name="power_note">Lưu ý: Bật chạy nền không giới hạn</string>
 
     <string name="alarm_heading">PHÁT HIỆN MỐI ĐE DỌA</string>
     <string name="alarm_sos">SOS</string>

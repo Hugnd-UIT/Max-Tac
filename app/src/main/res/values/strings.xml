@@ -9,8 +9,12 @@
     <string name="splash_sub">Safety comes first</string>
     <string name="splash_footer">Always with you on every journey</string>
 
-    <string name="greeting_title">Hello!</string>
-    <string name="greeting_sub">Have a wonderful day</string>
+    <string name="greeting_title">Hello baby!</string>
+    <string name="greeting_sub">Wishing you a joyful morning</string>
+    <string name="greet_morning">Wishing you a joyful morning</string>
+    <string name="greet_noon">Have a lovely noon</string>
+    <string name="greet_afternoon">Have a wonderful afternoon</string>
+    <string name="greet_evening">Wishing you a warm evening</string>
     <string name="status_idle">INACTIVE</string>
     <string name="status_armed">ACTIVE</string>
     <string name="btn_arm">ENABLE MAX TAC</string>
@@ -57,7 +61,6 @@
     <string name="power_ok">OK</string>
     <string name="power_ask">ALLOW</string>
     <string name="power_toast">Max Tac is already set to run 24/7</string>
-    <string name="power_note">Tip: Keep background battery unrestricted</string>
 
     <string name="alarm_heading">THREAT DETECTED</string>
     <string name="alarm_sos">SOS</string>

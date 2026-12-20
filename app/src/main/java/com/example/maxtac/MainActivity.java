@@ -53,6 +53,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 public final class MainActivity extends AppCompatActivity {
@@ -71,6 +72,7 @@ public final class MainActivity extends AppCompatActivity {
     private ObjectAnimator pulse;
     private TextView label;
     private TextView hero;
+    private TextView sub;
 
     private EditText inputKey;
     private MaterialButton test;
@@ -180,6 +182,7 @@ public final class MainActivity extends AppCompatActivity {
             prompt();
         }
         render(GuardianService.running(), null);
+        greet();
         power();
     }
 
@@ -228,6 +231,7 @@ public final class MainActivity extends AppCompatActivity {
         glow = findViewById(R.id.heroGlow);
         label = findViewById(R.id.toggleLabel);
         hero = findViewById(R.id.heroStatus);
+        sub = findViewById(R.id.greetingSub);
 
         inputKey = findViewById(R.id.keyInput);
         test = findViewById(R.id.testBtn);
@@ -304,7 +308,26 @@ public final class MainActivity extends AppCompatActivity {
         inputPhone.setText(prefs.phone());
         sms.setChecked(prefs.sms());
         render(GuardianService.running(), null);
+        greet();
         power();
+    }
+
+    private void greet() {
+        if (sub == null) {
+            return;
+        }
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        int id;
+        if (hour >= 5 && hour < 11) {
+            id = R.string.greet_morning;
+        } else if (hour >= 11 && hour < 14) {
+            id = R.string.greet_noon;
+        } else if (hour >= 14 && hour < 18) {
+            id = R.string.greet_afternoon;
+        } else {
+            id = R.string.greet_evening;
+        }
+        sub.setText(id);
     }
 
     private void setup() {
