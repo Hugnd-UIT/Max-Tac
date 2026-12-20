@@ -16,7 +16,7 @@
     <string name="btn_arm">BẬT MAX TAC</string>
     <string name="btn_disarm">TẮT MAX TAC</string>
     <string name="hero_idle">Chạm nút để kích hoạt Max Tac</string>
-    <string name="hero_armed">Đang canh mật mã: %1$s</string>
+    <string name="hero_armed">Đang bảo vệ từ khóa: %1$s</string>
 
     <string name="key_title">Từ khóa</string>
     <string name="key_desc">Từ khóa giúp kích hoạt hệ thống</string>

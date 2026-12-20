@@ -189,6 +189,10 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         unregisterReceiver(receiver);
+        if (pulse != null) {
+            pulse.cancel();
+            pulse = null;
+        }
         halt();
         super.onStop();
     }
@@ -290,10 +294,6 @@ public final class MainActivity extends AppCompatActivity {
     private void setup() {
         tester = new RecordController(this, new RecordController.Listener() {
             @Override
-            public void level(float db) {
-            }
-
-            @Override
             public void hear(String text) {
                 runOnUiThread(() -> {
                     icon.setImageResource(R.drawable.ic_mic);
@@ -387,7 +387,7 @@ public final class MainActivity extends AppCompatActivity {
                         return;
                     }
                     result.setText(getString(R.string.test_speak, prefs.keyword()));
-                    tester.start(engine, Keyword.split(prefs.keyword()), prefs.threshold(), true);
+                    tester.start(engine, Keyword.split(prefs.keyword()), true);
                 });
             }
 

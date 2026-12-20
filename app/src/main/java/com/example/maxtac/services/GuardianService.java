@@ -88,10 +88,6 @@ public final class GuardianService extends Service {
         notify = new NotifyController(this);
         record = new RecordController(this, new RecordController.Listener() {
             @Override
-            public void level(float db) {
-            }
-
-            @Override
             public void hear(String text) {
             }
 
@@ -203,7 +199,6 @@ public final class GuardianService extends Service {
                 record.start(
                         engine,
                         Keyword.split(prefs.keyword()),
-                        prefs.threshold(),
                         false
                 );
                 emit(true, Lang.text(GuardianService.this, R.string.svc_protecting));
@@ -218,7 +213,6 @@ public final class GuardianService extends Service {
 
     private void apply() {
         if (record != null) {
-            record.gate(prefs.threshold());
             record.words(Keyword.split(prefs.keyword()));
         }
         foreground();

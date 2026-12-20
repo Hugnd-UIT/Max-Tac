@@ -8,22 +8,31 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
+import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 
 import com.example.maxtac.R;
 
 public final class AlarmController {
 
     private static final int RATE = 16000;
-    private static final int CYCLE = 900;
-    private static final long BLINK = 240L;
+    private static final int CYCLE = 1100;
+    private static final long BLINK = 100L;
+    private static final int GAIN_SIREN = 3000;
+    private static final int GAIN_VOICE = 3500;
     public static final long LIMIT = 10 * 60 * 1000L;
 
     private final Context ctx;
     private final AudioManager audio;
     private final CameraManager camera;
+    private final Vibrator vibe;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private static volatile AlarmController current;
@@ -61,6 +70,7 @@ public final class AlarmController {
         this.ctx = ctx.getApplicationContext();
         this.audio = (AudioManager) this.ctx.getSystemService(Context.AUDIO_SERVICE);
         this.camera = (CameraManager) this.ctx.getSystemService(Context.CAMERA_SERVICE);
+        this.vibe = findVibe();
         this.cam = findCamera();
     }
 
@@ -92,6 +102,7 @@ public final class AlarmController {
         running = true;
         done = cb;
         boost();
+        rumble(true);
 
         if (cam != null) {
             lit = false;
@@ -113,6 +124,7 @@ public final class AlarmController {
         handler.removeCallbacks(blinker);
         lit = false;
         torch(false);
+        rumble(false);
 
         quiet();
 
@@ -132,10 +144,12 @@ public final class AlarmController {
                 .build();
 
         while (running && !Thread.currentThread().isInterrupted()) {
+            peak();
             siren(pcm, attrs);
             if (!running) {
                 break;
             }
+            peak();
             voice();
             if (!running) {
                 break;
@@ -146,6 +160,8 @@ public final class AlarmController {
 
     private void siren(short[] pcm, AudioAttributes attrs) {
         AudioTrack audioTrack = null;
+        LoudnessEnhancer booster = null;
+        Equalizer eq = null;
         try {
             int bytes = pcm.length * 2;
             audioTrack = new AudioTrack(
@@ -160,18 +176,22 @@ public final class AlarmController {
                     AudioManager.AUDIO_SESSION_ID_GENERATE
             );
             track = audioTrack;
+            int session = audioTrack.getAudioSessionId();
+            booster = amplify(session, GAIN_SIREN);
+            eq = eq(session);
             audioTrack.write(pcm, 0, pcm.length);
             audioTrack.play();
 
             long end = System.currentTimeMillis() + CYCLE;
             while (running && System.currentTimeMillis() < end) {
-                Thread.sleep(60);
+                Thread.sleep(40);
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         } catch (Exception ignored) {
         } finally {
             track = null;
+            drop(booster, eq);
             if (audioTrack != null) {
                 try {
                     audioTrack.stop();
@@ -185,6 +205,7 @@ public final class AlarmController {
     private void voice() {
         MediaPlayer mp = null;
         LoudnessEnhancer booster = null;
+        Equalizer eq = null;
         final Object lock = new Object();
         final boolean[] finished = new boolean[]{false};
 
@@ -202,12 +223,9 @@ public final class AlarmController {
             }
             player = mp;
             mp.setVolume(1.0f, 1.0f);
-            try {
-                booster = new LoudnessEnhancer(mp.getAudioSessionId());
-                booster.setTargetGain(1200);
-                booster.setEnabled(true);
-            } catch (Exception ignored) {
-            }
+            int id = mp.getAudioSessionId();
+            booster = amplify(id, GAIN_VOICE);
+            eq = eq(id);
             mp.setOnCompletionListener(src -> {
                 synchronized (lock) {
                     finished[0] = true;
@@ -225,7 +243,7 @@ public final class AlarmController {
 
             synchronized (lock) {
                 while (running && !finished[0]) {
-                    lock.wait(200);
+                    lock.wait(120);
                 }
             }
         } catch (InterruptedException ignored) {
@@ -233,12 +251,7 @@ public final class AlarmController {
         } catch (Exception ignored) {
         } finally {
             player = null;
-            if (booster != null) {
-                try {
-                    booster.release();
-                } catch (Exception ignored) {
-                }
-            }
+            drop(booster, eq);
             if (mp != null) {
                 try {
                     if (mp.isPlaying()) {
@@ -274,12 +287,20 @@ public final class AlarmController {
     private short[] tone() {
         int total = (RATE * CYCLE) / 1000;
         short[] pcm = new short[total];
-        int step = (RATE * 160) / 1000;
+        int sweep = (RATE * 220) / 1000;
         double phase = 0.0;
+        double sub = 0.0;
         for (int i = 0; i < total; i++) {
-            double freq = ((i / step) % 2 == 0) ? 2750.0 : 3400.0;
+            // Fast aggressive yelp sweep (1800 Hz <-> 4100 Hz) + sub-harmonic body
+            int pos = i % sweep;
+            double half = sweep * 0.5;
+            double tri = 1.0 - Math.abs((pos - half) / half);
+            double freq = 1800.0 + (2300.0 * tri);
             phase += (2.0 * Math.PI * freq) / RATE;
-            pcm[i] = (short) (Math.sin(phase) * 32000.0);
+            sub += (2.0 * Math.PI * (freq * 0.5)) / RATE;
+            double wave = (Math.tanh(6.0 * Math.sin(phase)) * 0.72)
+                    + (Math.tanh(4.0 * Math.sin(sub)) * 0.28);
+            pcm[i] = (short) Math.max(-32767.0, Math.min(32767.0, wave * 32700.0));
         }
         return pcm;
     }
@@ -290,23 +311,111 @@ public final class AlarmController {
         }
         try {
             volAlarm = audio.getStreamVolume(AudioManager.STREAM_ALARM);
-            audio.setStreamVolume(
-                    AudioManager.STREAM_ALARM,
-                    audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
-                    0
-            );
         } catch (SecurityException ignored) {
             volAlarm = -1;
         }
         try {
             volMusic = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
-            audio.setStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
-                    0
-            );
         } catch (SecurityException ignored) {
             volMusic = -1;
+        }
+        peak();
+    }
+
+    private void peak() {
+        if (audio == null) {
+            return;
+        }
+        int[] streams = new int[]{
+                AudioManager.STREAM_ALARM,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.STREAM_RING
+        };
+        for (int stream : streams) {
+            try {
+                audio.setStreamVolume(stream, audio.getStreamMaxVolume(stream), 0);
+            } catch (SecurityException ignored) {
+            }
+        }
+    }
+
+    private static LoudnessEnhancer amplify(int session, int gain) {
+        try {
+            LoudnessEnhancer booster = new LoudnessEnhancer(session);
+            booster.setTargetGain(gain);
+            booster.setEnabled(true);
+            return booster;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static Equalizer eq(int session) {
+        try {
+            Equalizer eq = new Equalizer(100, session);
+            short max = eq.getBandLevelRange()[1];
+            short bands = eq.getNumberOfBands();
+            for (short b = 0; b < bands; b++) {
+                eq.setBandLevel(b, max);
+            }
+            eq.setEnabled(true);
+            return eq;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static void drop(LoudnessEnhancer booster, Equalizer eq) {
+        if (booster != null) {
+            try {
+                booster.release();
+            } catch (Exception ignored) {
+            }
+        }
+        if (eq != null) {
+            try {
+                eq.release();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Vibrator findVibe() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager vm = (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            return vm != null ? vm.getDefaultVibrator() : null;
+        }
+        return (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void rumble(boolean on) {
+        if (vibe == null || !vibe.hasVibrator()) {
+            return;
+        }
+        try {
+            if (!on) {
+                vibe.cancel();
+                return;
+            }
+            long[] pattern = new long[]{0, 480, 50};
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                VibrationEffect effect = VibrationEffect.createWaveform(pattern, 0);
+                VibrationAttributes attrs = new VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_ALARM)
+                        .build();
+                vibe.vibrate(effect, attrs);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                VibrationEffect effect = VibrationEffect.createWaveform(pattern, 0);
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .build();
+                vibe.vibrate(effect, attrs);
+            } else {
+                vibe.vibrate(pattern, 0);
+            }
+        } catch (Exception ignored) {
         }
     }
 

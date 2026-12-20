@@ -52,7 +52,7 @@ public final class Sherpa {
                         OfflineModelConfig model = new OfflineModelConfig();
                         model.setTransducer(transducer);
                         model.setTokens(DIR + "/tokens.txt");
-                        model.setNumThreads(2);
+                        model.setNumThreads(1);
                         model.setModelType("transducer");
 
                         FeatureConfig feat = new FeatureConfig();
@@ -96,15 +96,17 @@ public final class Sherpa {
     }
 
     public static void release() {
-        synchronized (LOCK) {
-            OfflineRecognizer current = cached;
-            cached = null;
-            if (current != null) {
-                try {
-                    current.release();
-                } catch (Exception ignored) {
+        LOADER.execute(() -> {
+            synchronized (LOCK) {
+                OfflineRecognizer current = cached;
+                cached = null;
+                if (current != null) {
+                    try {
+                        current.release();
+                    } catch (Exception ignored) {
+                    }
                 }
             }
-        }
+        });
     }
 }
