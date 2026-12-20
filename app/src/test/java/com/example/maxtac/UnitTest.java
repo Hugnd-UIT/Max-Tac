@@ -48,5 +48,16 @@ public class UnitTest {
         assertEquals("cứu huyền", Keyword.match("{\"text\":\"cửu huyên\"}", targets));
         assertEquals("cứu huyền", Keyword.match("{\"partial\":\"cứu huyền\"}", targets));
         assertEquals("cứu huyền", Keyword.match("ƠI CỨU HUYỀN VỚI", targets));
+        assertEquals("cứu huyền", Keyword.match("mọi người ơi cứu với huyền", targets));
+        assertEquals("cứu tôi", Keyword.match("mọi người ơi cứu với tôi", Collections.singletonList("cứu tôi")));
+    }
+
+    @Test
+    public void detect() {
+        List<String> targets = Collections.singletonList("cứu huyền");
+        assertEquals("cứu huyền", Keyword.detect("cứu giúp huyền với", targets));
+        assertEquals("cứu với", Keyword.detect("anh ơi cứu với", targets));
+        assertEquals("biến thái", Keyword.detect("tránh ra tên biến thái", targets));
+        assertNull(Keyword.detect("bạn ấy thả tim ra đây", targets));
     }
 }

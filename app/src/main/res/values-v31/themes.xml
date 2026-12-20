@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.MaxTac.Splash" parent="Theme.MaxTac">
+        <item name="android:windowSplashScreenBackground">@color/bg_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/bg_transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+    </style>
+</resources>

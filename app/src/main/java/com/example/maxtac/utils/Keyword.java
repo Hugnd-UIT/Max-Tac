@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -15,6 +16,14 @@ public final class Keyword {
     private static final Pattern SYMBOL = Pattern.compile("[^\\p{L}\\p{Nd}\\s]+");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern SPACE = Pattern.compile("\\s+");
+    private static final List<String> RESCUE = Arrays.asList(
+            "cứu tôi",
+            "cứu với",
+            "cứu mạng",
+            "biến thái",
+            "buông ra",
+            "thả ra"
+    );
 
     private Keyword() {}
 
@@ -94,18 +103,63 @@ public final class Keyword {
         if (text.isEmpty() || "[unk]".equals(text)) {
             return null;
         }
-        String pad = " " + text + " ";
-        String padFlat = " " + flat(text) + " ";
+        String flatText = flat(text);
+        if (flatText.isEmpty()) {
+            return null;
+        }
+        String[] heard = flatText.split(" ");
         for (String word : words) {
             String item = clean(word);
             if (item.isEmpty()) {
                 continue;
             }
+            if (has(heard, item)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    public static String detect(String raw, List<String> words) {
+        String hit = match(raw, words);
+        if (hit != null) {
+            return hit;
+        }
+        String text = extract(raw);
+        if (text.isEmpty() || "[unk]".equals(text)) {
+            return null;
+        }
+        String pad = " " + text + " ";
+        String padFlat = " " + flat(text) + " ";
+        for (String item : RESCUE) {
             if (pad.contains(" " + item + " ")
                     || padFlat.contains(" " + flat(item) + " ")) {
                 return item;
             }
         }
         return null;
+    }
+
+    private static boolean has(String[] heard, String item) {
+        String flatItem = flat(item);
+        if (flatItem.isEmpty()) {
+            return false;
+        }
+        String[] need = flatItem.split(" ");
+        boolean[] used = new boolean[heard.length];
+        for (String token : need) {
+            boolean found = false;
+            for (int i = 0; i < heard.length; i++) {
+                if (!used[i] && token.equals(heard[i])) {
+                    used[i] = true;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
     }
 }

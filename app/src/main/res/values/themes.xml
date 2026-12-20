@@ -16,6 +16,8 @@
 
     <style name="Theme.MaxTac" parent="Base.Theme.MaxTac" />
 
+    <style name="Theme.MaxTac.Splash" parent="Theme.MaxTac" />
+
     <style name="Theme.MaxTac.Translucent" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

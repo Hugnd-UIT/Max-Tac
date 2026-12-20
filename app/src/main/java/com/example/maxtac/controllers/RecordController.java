@@ -22,12 +22,17 @@ import java.util.List;
 
 public final class RecordController {
 
-    private static final int SAMPLES = 800;
-    private static final int PRE = 16;
-    private static final int QUIET = 7;
-    private static final int MAX = 44;
+    private static final int SAMPLES = 1600;
+    private static final int PRE = 8;
+    private static final int QUIET = 3;
+    private static final int MAX = 22;
+    private static final int MIN_VOICE = 3;
     private static final long COOLDOWN = 3000L;
     private static final float TEST_DB = -48.0f;
+    private static final float FLOOR_MIN = -44.0f;
+    private static final float FLOOR_MAX = -24.0f;
+    private static final float MARGIN = 12.0f;
+    private static final float GAIN_MAX = 12.0f;
 
     public interface Listener {
         void level(float db);
@@ -115,8 +120,10 @@ public final class RecordController {
             short[][] capture = new short[PRE + MAX][SAMPLES];
             int captured = 0;
             int voiced = 0;
+            int loud = 0;
             int quiet = 0;
             boolean recording = false;
+            float noise = -60.0f;
             long last = 0L;
 
             while (active && !Thread.currentThread().isInterrupted()) {
@@ -133,8 +140,9 @@ public final class RecordController {
                     listener.level(db);
                 }
 
-                float threshold = test ? TEST_DB : floor;
-                float sustain = threshold - 4.0f;
+                float gate = Math.max(FLOOR_MIN, Math.min(FLOOR_MAX, noise + MARGIN));
+                float threshold = test ? TEST_DB : gate;
+                float sustain = threshold - 5.0f;
 
                 if (!recording) {
                     System.arraycopy(frame, 0, ring[head], 0, SAMPLES);
@@ -148,6 +156,7 @@ public final class RecordController {
                         recording = true;
                         captured = 0;
                         voiced = 0;
+                        loud = 1;
                         quiet = 0;
 
                         int start = (head - size + PRE) % PRE;
@@ -156,6 +165,8 @@ public final class RecordController {
                             System.arraycopy(ring[idx], 0, capture[captured++], 0, SAMPLES);
                         }
                         size = 0;
+                    } else if (!test && db < threshold) {
+                        noise = (noise * 0.96f) + (db * 0.04f);
                     }
                 } else {
                     System.arraycopy(frame, 0, capture[captured++], 0, SAMPLES);
@@ -163,25 +174,31 @@ public final class RecordController {
 
                     if (db >= sustain) {
                         quiet = 0;
+                        loud++;
                     } else {
                         quiet++;
                     }
 
                     if (quiet >= QUIET || voiced >= MAX) {
-                        float[] samples = normalize(capture, captured);
                         recording = false;
+                        int count = captured;
                         captured = 0;
 
-                        String raw = Sherpa.decode(engine, samples);
-                        String text = Keyword.clean(raw);
-                        if (!text.isEmpty() && listener != null) {
-                            listener.hear(text);
-                        }
-                        String matched = Keyword.match(text, targets);
-                        if (matched != null) {
-                            last = System.currentTimeMillis();
-                            if (listener != null) {
-                                listener.hit(matched);
+                        if (test || loud >= MIN_VOICE) {
+                            float[] samples = normalize(capture, count);
+                            String raw = Sherpa.decode(engine, samples);
+                            String text = Keyword.clean(raw);
+                            if (!text.isEmpty() && listener != null) {
+                                listener.hear(text);
+                            }
+                            String matched = test
+                                    ? Keyword.match(text, targets)
+                                    : Keyword.detect(text, targets);
+                            if (matched != null) {
+                                last = System.currentTimeMillis();
+                                if (listener != null) {
+                                    listener.hit(matched);
+                                }
                             }
                         }
                     }
@@ -252,8 +269,8 @@ public final class RecordController {
             }
         }
 
-        // Smooth single gain over the entire utterance so syllable envelopes stay intact
-        float gain = (peak >= 250 && peak < 14000) ? Math.min(5.0f, 20000.0f / peak) : 1.0f;
+        // Smooth single gain over the entire utterance so attenuated audio stays crisp
+        float gain = (peak >= 80 && peak < 14000) ? Math.min(GAIN_MAX, 20000.0f / peak) : 1.0f;
         int pos = 0;
         for (int f = 0; f < count; f++) {
             short[] buf = frames[f];
