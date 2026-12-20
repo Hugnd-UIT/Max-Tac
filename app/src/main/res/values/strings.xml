@@ -51,6 +51,13 @@
     <string name="lang_en">English</string>
     <string name="lang_vi">Tiếng Việt</string>
     <string name="lang_dialog_title">Choose language</string>
+    <string name="menu_power">24/7 Background</string>
+    <string name="power_ready">Unrestricted</string>
+    <string name="power_off">Tap to allow always-on mic</string>
+    <string name="power_ok">OK</string>
+    <string name="power_ask">ALLOW</string>
+    <string name="power_toast">Max Tac is already set to run 24/7</string>
+    <string name="power_note">Tip: Keep background battery unrestricted</string>
 
     <string name="alarm_heading">THREAT DETECTED</string>
     <string name="alarm_sos">SOS</string>

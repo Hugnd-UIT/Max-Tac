@@ -51,6 +51,13 @@
     <string name="lang_en">English</string>
     <string name="lang_vi">Tiếng Việt</string>
     <string name="lang_dialog_title">Chọn ngôn ngữ</string>
+    <string name="menu_power">Chạy nền 24/7</string>
+    <string name="power_ready">Không giới hạn</string>
+    <string name="power_off">Chạm để cho phép chạy ngầm</string>
+    <string name="power_ok">OK</string>
+    <string name="power_ask">BẬT</string>
+    <string name="power_toast">Max Tac đã bật quyền chạy ngầm 24/7</string>
+    <string name="power_note">Lưu ý: Bật chạy nền không giới hạn</string>
 
     <string name="alarm_heading">PHÁT HIỆN MỐI ĐE DỌA</string>
     <string name="alarm_sos">SOS</string>

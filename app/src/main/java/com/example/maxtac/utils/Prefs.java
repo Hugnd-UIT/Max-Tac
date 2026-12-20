@@ -12,6 +12,7 @@ public final class Prefs {
     private static final String PHONE = "phone";
     private static final String SMS = "sms";
     private static final String LANG = "lang";
+    private static final String ASKED = "asked";
 
     public static final String EN = "en";
     public static final String VI = "vi";
@@ -88,5 +89,13 @@ public final class Prefs {
 
     public void lang(String code) {
         store.edit().putString(LANG, VI.equals(code) ? VI : EN).apply();
+    }
+
+    public boolean asked() {
+        return store.getBoolean(ASKED, false);
+    }
+
+    public void asked(boolean on) {
+        store.edit().putBoolean(ASKED, on).apply();
     }
 }

@@ -15,6 +15,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.EditText;
@@ -84,6 +85,8 @@ public final class MainActivity extends AppCompatActivity {
     private DrawerLayout drawer;
     private TextView langValue;
     private TextView langBadge;
+    private TextView powerValue;
+    private TextView powerBadge;
 
     private boolean testing;
     private boolean pending;
@@ -100,6 +103,7 @@ public final class MainActivity extends AppCompatActivity {
                     if (pending) {
                         pending = false;
                         GuardianService.start(this);
+                        prompt();
                     }
                 } else {
                     long elapsed = System.currentTimeMillis() - asked;
@@ -173,8 +177,10 @@ public final class MainActivity extends AppCompatActivity {
         if (pending && allowed()) {
             pending = false;
             GuardianService.start(this);
+            prompt();
         }
         render(GuardianService.running(), null);
+        power();
     }
 
     @Override
@@ -210,6 +216,8 @@ public final class MainActivity extends AppCompatActivity {
         drawer = findViewById(R.id.drawer);
         langValue = findViewById(R.id.langValue);
         langBadge = findViewById(R.id.langBadge);
+        powerValue = findViewById(R.id.powerValue);
+        powerBadge = findViewById(R.id.powerBadge);
 
         scroll = findViewById(R.id.main);
         pill = findViewById(R.id.statusPill);
@@ -235,6 +243,13 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.menuBtn).setOnClickListener(v -> drawer.openDrawer(GravityCompat.END));
         findViewById(R.id.closeMenuBtn).setOnClickListener(v -> drawer.closeDrawer(GravityCompat.END));
         findViewById(R.id.langBtn).setOnClickListener(v -> choose());
+        findViewById(R.id.powerBtn).setOnClickListener(v -> {
+            if (exempt()) {
+                Toast.makeText(this, R.string.power_toast, Toast.LENGTH_SHORT).show();
+            } else {
+                battery();
+            }
+        });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -289,6 +304,7 @@ public final class MainActivity extends AppCompatActivity {
         inputPhone.setText(prefs.phone());
         sms.setChecked(prefs.sms());
         render(GuardianService.running(), null);
+        power();
     }
 
     private void setup() {
@@ -339,6 +355,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         GuardianService.start(this);
+        prompt();
     }
 
     private void save() {
@@ -499,6 +516,51 @@ public final class MainActivity extends AppCompatActivity {
             GuardianService.reload(this);
             WidgetService.refresh(this);
             recreate();
+        }
+    }
+
+    private boolean exempt() {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void power() {
+        if (powerValue == null || powerBadge == null) {
+            return;
+        }
+        if (exempt()) {
+            powerValue.setText(R.string.power_ready);
+            powerBadge.setText(R.string.power_ok);
+            powerBadge.setBackgroundResource(R.drawable.bg_pill_status_armed);
+            powerBadge.setTextColor(ContextCompat.getColor(this, R.color.armed_green_dark));
+        } else {
+            powerValue.setText(R.string.power_off);
+            powerBadge.setText(R.string.power_ask);
+            powerBadge.setBackgroundResource(R.drawable.bg_pill_status_idle);
+            powerBadge.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        }
+    }
+
+    private void prompt() {
+        if (!exempt() && !prefs.asked()) {
+            prefs.asked(true);
+            battery();
+        }
+    }
+
+    private void battery() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception err) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Exception fallback) {
+                Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                details.setData(Uri.fromParts("package", getPackageName(), null));
+                startActivity(details);
+            }
         }
     }
 
