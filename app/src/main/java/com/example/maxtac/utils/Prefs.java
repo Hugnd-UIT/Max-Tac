@@ -13,7 +13,7 @@ public final class Prefs {
     private static final String KEY_SMS = "sms";
 
     public static final String DEFAULT_KEYWORD = "cứu tôi";
-    public static final float DEFAULT_DB = -18.0f;
+    public static final float DEFAULT_DB = -32.0f;
     public static final float MIN_DB = -40.0f;
     public static final float MAX_DB = -4.0f;
 

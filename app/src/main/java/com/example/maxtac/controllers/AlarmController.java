@@ -8,6 +8,7 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -16,7 +17,7 @@ import com.example.maxtac.R;
 public final class AlarmController {
 
     private static final int SIREN_RATE = 16000;
-    private static final int SIREN_MS = 1400;
+    private static final int SIREN_MS = 900;
     private static final long FLASH_MS = 240L;
     public static final long DURATION_MS = 10 * 60 * 1000L;
 
@@ -27,7 +28,8 @@ public final class AlarmController {
 
     private static volatile AlarmController current;
     private volatile boolean running;
-    private int savedVolume = -1;
+    private int savedAlarmVol = -1;
+    private int savedMusicVol = -1;
     private String flashCam;
     private boolean torchOn;
     private Thread soundThread;
@@ -135,6 +137,10 @@ public final class AlarmController {
                 break;
             }
             playVoice();
+            if (!running) {
+                break;
+            }
+            playVoice();
         }
     }
 
@@ -178,20 +184,30 @@ public final class AlarmController {
 
     private void playVoice() {
         MediaPlayer player = null;
+        LoudnessEnhancer booster = null;
         final Object done = new Object();
         final boolean[] finished = new boolean[]{false};
 
         try {
-            player = MediaPlayer.create(ctx, R.raw.raw_voice);
+            AudioAttributes voiceAttrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+            int sessionId = audio != null
+                    ? audio.generateAudioSessionId()
+                    : AudioManager.AUDIO_SESSION_ID_GENERATE;
+            player = MediaPlayer.create(ctx, R.raw.raw_voice, voiceAttrs, sessionId);
             if (player == null) {
                 return;
             }
             activePlayer = player;
-            player.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build());
             player.setVolume(1.0f, 1.0f);
+            try {
+                booster = new LoudnessEnhancer(player.getAudioSessionId());
+                booster.setTargetGain(1200);
+                booster.setEnabled(true);
+            } catch (Exception ignored) {
+            }
             player.setOnCompletionListener(mp -> {
                 synchronized (done) {
                     finished[0] = true;
@@ -217,6 +233,12 @@ public final class AlarmController {
         } catch (Exception ignored) {
         } finally {
             activePlayer = null;
+            if (booster != null) {
+                try {
+                    booster.release();
+                } catch (Exception ignored) {
+                }
+            }
             if (player != null) {
                 try {
                     if (player.isPlaying()) {
@@ -267,23 +289,45 @@ public final class AlarmController {
             return;
         }
         try {
-            savedVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM);
-            int max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM);
-            audio.setStreamVolume(AudioManager.STREAM_ALARM, max, 0);
+            savedAlarmVol = audio.getStreamVolume(AudioManager.STREAM_ALARM);
+            audio.setStreamVolume(
+                    AudioManager.STREAM_ALARM,
+                    audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
+                    0
+            );
         } catch (SecurityException ignored) {
-            savedVolume = -1;
+            savedAlarmVol = -1;
+        }
+        try {
+            savedMusicVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            audio.setStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                    0
+            );
+        } catch (SecurityException ignored) {
+            savedMusicVol = -1;
         }
     }
 
     private void restoreVolume() {
-        if (audio == null || savedVolume < 0) {
+        if (audio == null) {
             return;
         }
-        try {
-            audio.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0);
-        } catch (SecurityException ignored) {
+        if (savedAlarmVol >= 0) {
+            try {
+                audio.setStreamVolume(AudioManager.STREAM_ALARM, savedAlarmVol, 0);
+            } catch (SecurityException ignored) {
+            }
+            savedAlarmVol = -1;
         }
-        savedVolume = -1;
+        if (savedMusicVol >= 0) {
+            try {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVol, 0);
+            } catch (SecurityException ignored) {
+            }
+            savedMusicVol = -1;
+        }
     }
 
     private String findFlashCamera() {

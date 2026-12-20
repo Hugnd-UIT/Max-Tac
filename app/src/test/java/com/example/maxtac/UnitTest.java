@@ -12,12 +12,17 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class KeywordTest {
+public class UnitTest {
 
     @Test
     public void cleanNormalizesVietnameseAndSymbols() {
         assertEquals("cứu huyền", Keyword.clean("  Cứu   Huyền!! "));
         assertEquals("mọi người ơi cứu tôi", Keyword.clean("Mọi người ơi, cứu tôi?"));
+    }
+
+    @Test
+    public void flatStripsVietnameseToneAndDiacritics() {
+        assertEquals("cuu toi voi di", Keyword.flat("Cứu tôi với đi!"));
     }
 
     @Test
@@ -40,6 +45,7 @@ public class KeywordTest {
         assertNull(Keyword.match("{\"text\":\"[unk]\"}", targets));
         assertNull(Keyword.match("{\"text\":\"xin chào mọi người\"}", targets));
         assertEquals("cứu huyền", Keyword.match("{\"text\":\"ơi cứu huyền với\"}", targets));
+        assertEquals("cứu huyền", Keyword.match("{\"text\":\"cửu huyên\"}", targets));
         assertEquals("cứu huyền", Keyword.match("{\"partial\":\"cứu huyền\"}", targets));
     }
 }

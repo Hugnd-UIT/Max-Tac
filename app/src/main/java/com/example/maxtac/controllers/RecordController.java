@@ -22,13 +22,13 @@ import java.util.List;
 
 public final class RecordController {
 
-    private static final int FRAME_SAMPLES = 1600;
-    private static final int RING_FRAMES = 10;
-    private static final int WINDOW_FRAMES = 25;
-    private static final int MAX_WINDOW_FRAMES = 40;
-    private static final int LOUD_STREAK = 2;
-    private static final long COOLDOWN_MS = 8000L;
-    private static final float TEST_GATE_DB = -45.0f;
+    private static final int FRAME_SAMPLES = 800;
+    private static final int RING_FRAMES = 24;
+    private static final int WINDOW_FRAMES = 50;
+    private static final int MAX_WINDOW_FRAMES = 80;
+    private static final int LOUD_STREAK = 1;
+    private static final long COOLDOWN_MS = 3000L;
+    private static final float TEST_GATE_DB = -50.0f;
 
     public interface Listener {
         void level(float db);
@@ -41,7 +41,7 @@ public final class RecordController {
     private final Listener listener;
 
     private volatile boolean active;
-    private volatile float gateDb = -18.0f;
+    private volatile float gateDb = -32.0f;
     private volatile List<String> targets = new ArrayList<>();
     private volatile boolean dirty;
     private Thread worker;
@@ -110,7 +110,7 @@ public final class RecordController {
 
         Recognizer rec = null;
         try {
-            rec = Vosk.recognizer(model, targets, !testMode);
+            rec = Vosk.recognizer(model, targets, false);
             mic.startRecording();
 
             short[] frame = new short[FRAME_SAMPLES];
@@ -129,7 +129,7 @@ public final class RecordController {
                 if (dirty) {
                     dirty = false;
                     rec.close();
-                    rec = Vosk.recognizer(model, targets, !testMode);
+                    rec = Vosk.recognizer(model, targets, false);
                 }
 
                 int read = mic.read(frame, 0, FRAME_SAMPLES);
@@ -168,7 +168,7 @@ public final class RecordController {
                         int startIdx = (ringHead - ringSize + RING_FRAMES) % RING_FRAMES;
                         for (int i = 0; i < ringSize; i++) {
                             int idx = (startIdx + i) % RING_FRAMES;
-                            toBytes(ring[idx], FRAME_SAMPLES, bytes);
+                            toBoostedBytes(ring[idx], FRAME_SAMPLES, bytes);
                             rec.acceptWaveForm(bytes, FRAME_SAMPLES * 2);
                         }
                         window = WINDOW_FRAMES;
@@ -177,7 +177,7 @@ public final class RecordController {
                         streak = 0;
                     }
                 } else {
-                    toBytes(frame, read, bytes);
+                    toBoostedBytes(frame, read, bytes);
                     boolean done = rec.acceptWaveForm(bytes, read * 2);
                     totalActive++;
 
@@ -274,8 +274,8 @@ public final class RecordController {
         }
         int bufBytes = Math.max(minBytes * 2, FRAME_SAMPLES * 2 * 4);
         int[] sources = new int[]{
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                MediaRecorder.AudioSource.MIC
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION
         };
         for (int src : sources) {
             try {
@@ -309,9 +309,18 @@ public final class RecordController {
         return (float) (20.0 * Math.log10(rms / 32768.0));
     }
 
-    private static void toBytes(short[] src, int count, byte[] dst) {
+    private static void toBoostedBytes(short[] src, int count, byte[] dst) {
+        int peak = 0;
         for (int i = 0; i < count; i++) {
-            short v = src[i];
+            int abs = Math.abs((int) src[i]);
+            if (abs > peak) {
+                peak = abs;
+            }
+        }
+        float gain = (peak >= 200 && peak < 12000) ? Math.min(6.0f, 16000.0f / peak) : 1.0f;
+        for (int i = 0; i < count; i++) {
+            int scaled = Math.round(src[i] * gain);
+            short v = (short) Math.max(-32768, Math.min(32767, scaled));
             int j = i * 2;
             dst[j] = (byte) (v & 0xff);
             dst[j + 1] = (byte) ((v >> 8) & 0xff);

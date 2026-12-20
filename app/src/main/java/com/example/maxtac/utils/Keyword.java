@@ -13,6 +13,7 @@ public final class Keyword {
 
     private static final Locale VI = new Locale("vi", "VN");
     private static final Pattern SYMBOL = Pattern.compile("[^\\p{L}\\p{Nd}\\s]+");
+    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern SPACE = Pattern.compile("\\s+");
 
     private Keyword() {}
@@ -25,6 +26,16 @@ public final class Keyword {
         String lower = nfc.toLowerCase(VI);
         String plain = SYMBOL.matcher(lower).replaceAll(" ");
         return SPACE.matcher(plain).replaceAll(" ").trim();
+    }
+
+    public static String flat(String raw) {
+        String cleaned = clean(raw);
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        String nfd = Normalizer.normalize(cleaned, Normalizer.Form.NFD);
+        String noMarks = MARKS.matcher(nfd).replaceAll("");
+        return noMarks.replace('đ', 'd');
     }
 
     public static List<String> split(String raw) {
@@ -81,9 +92,14 @@ public final class Keyword {
             return null;
         }
         String padded = " " + text + " ";
+        String flatPadded = " " + flat(text) + " ";
         for (String word : words) {
             String item = clean(word);
-            if (!item.isEmpty() && padded.contains(" " + item + " ")) {
+            if (item.isEmpty()) {
+                continue;
+            }
+            if (padded.contains(" " + item + " ")
+                    || flatPadded.contains(" " + flat(item) + " ")) {
                 return item;
             }
         }
